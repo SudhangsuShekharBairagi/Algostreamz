@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAuth } from '../context/AuthContext'
 import ProgressPage from '../pages/ProgressPage'
 import progressApi from '../services/progressApi'
 
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({
-    user: { id: 3, email: 'learner@example.com', emailVerified: true },
-  }),
+  useAuth: vi.fn(),
 }))
 
 vi.mock('../services/progressApi', () => ({
@@ -19,6 +18,9 @@ vi.mock('../services/progressApi', () => ({
 describe('ProgressPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    useAuth.mockReturnValue({
+      user: { id: 3, email: 'learner@example.com', emailVerified: true },
+    })
   })
 
   afterEach(cleanup)
@@ -62,5 +64,21 @@ describe('ProgressPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(screen.getByText('0 / 14')).toBeTruthy())
     expect(progressApi.getProgress).toHaveBeenCalledTimes(2)
+  })
+
+  it('reloads server progress when the authenticated user changes', async () => {
+    progressApi.getProgress.mockResolvedValue({
+      completedVisualizers: [],
+      masteredChallenges: [],
+    })
+    const { rerender } = render(<ProgressPage />)
+    await waitFor(() => expect(progressApi.getProgress).toHaveBeenCalledTimes(1))
+
+    useAuth.mockReturnValue({
+      user: { id: 4, email: 'other@example.com', emailVerified: true },
+    })
+    rerender(<ProgressPage />)
+
+    await waitFor(() => expect(progressApi.getProgress).toHaveBeenCalledTimes(2))
   })
 })

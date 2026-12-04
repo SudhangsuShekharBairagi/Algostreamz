@@ -1,4 +1,5 @@
 const TOKEN_KEY = 'dsaviz.token'
+const USER_ID_KEY = 'dsaviz.user-id'
 
 /**
  * Centralised so switching to httpOnly cookies later is a change to this file only.
@@ -9,8 +10,19 @@ const TOKEN_KEY = 'dsaviz.token'
  */
 export const tokenStore = {
   get: () => localStorage.getItem(TOKEN_KEY),
-  set: (token) => localStorage.setItem(TOKEN_KEY, token),
-  clear: () => localStorage.removeItem(TOKEN_KEY),
+  getUserId: () => localStorage.getItem(USER_ID_KEY),
+  set: (token, userId) => {
+    localStorage.setItem(TOKEN_KEY, token)
+    if (userId === undefined || userId === null) {
+      localStorage.removeItem(USER_ID_KEY)
+    } else {
+      localStorage.setItem(USER_ID_KEY, String(userId))
+    }
+  },
+  clear: () => {
+    localStorage.removeItem(TOKEN_KEY)
+    localStorage.removeItem(USER_ID_KEY)
+  },
 }
 
 export default tokenStore

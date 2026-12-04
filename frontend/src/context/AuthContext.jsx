@@ -19,7 +19,7 @@ export function AuthProvider({ children }) {
   const [initialising, setInitialising] = useState(Boolean(tokenStore.get()));
 
   const applySession = useCallback((session) => {
-    tokenStore.set(session.token);
+    tokenStore.set(session.token, session.user.id);
     setUser(session.user);
   }, []);
 
@@ -35,6 +35,7 @@ export function AuthProvider({ children }) {
     } catch {
       // Tokens are stateless, so a failed call changes nothing locally. Clear anyway.
     } finally {
+      progressApi.clearGuestProgress();
       tokenStore.clear();
       setUser(null);
     }
@@ -43,12 +44,17 @@ export function AuthProvider({ children }) {
   // Re-establish the session on reload, and drop it the moment the API rejects it.
   useEffect(() => {
     const onExpired = () => {
+      progressApi.clearGuestProgress();
       tokenStore.clear();
       setUser(null);
     };
     window.addEventListener("auth:expired", onExpired);
 
     return () => window.removeEventListener("auth:expired", onExpired);
+  }, []);
+
+  useEffect(() => {
+    progressApi.initialize();
   }, []);
 
   useEffect(() => {
@@ -61,9 +67,13 @@ export function AuthProvider({ children }) {
     authApi
       .me()
       .then(({ data }) => {
-        if (!cancelled) setUser(data);
+        if (!cancelled) {
+          tokenStore.set(tokenStore.get(), data.id);
+          setUser(data);
+        }
       })
       .catch(() => {
+        progressApi.clearGuestProgress();
         tokenStore.clear();
         if (!cancelled) setUser(null);
       })
@@ -77,8 +87,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!user || !progressApi.hasLocalProgress()) return
-    progressApi.syncLocalProgress().catch((error) => {
+    if (!user) return
+    progressApi.onAuthenticated(user.id).catch((error) => {
       console.error('Unable to sync locally saved progress.', error)
     })
   }, [user?.id])
@@ -104,7 +114,10 @@ export function AuthProvider({ children }) {
         authApi.verifyLoginOtp(payload).then(({ data }) => applySession(data)),
       syncUser,
       signOut,
-      refresh: () => authApi.me().then(({ data }) => setUser(data)),
+      refresh: () => authApi.me().then(({ data }) => {
+        tokenStore.set(tokenStore.get(), data.id)
+        setUser(data)
+      }),
     }),
     [user, initialising, applySession, signOut, syncUser],
   );

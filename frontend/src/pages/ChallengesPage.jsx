@@ -29,7 +29,7 @@ export default function ChallengesPage() {
   const finishQuiz = async () => {
     setShowResults(true)
     setSubmitError('')
-    if (!isAuthenticated || masteredQuestionIds.length === 0) return
+    if (masteredQuestionIds.length === 0) return
 
     setSubmitting(true)
     try {
@@ -73,10 +73,12 @@ export default function ChallengesPage() {
             </div>
           </div>
 
-          {isAuthenticated && masteredQuestionIds.length > 0 && (
+          {masteredQuestionIds.length > 0 && (
             <div role="status" className="border-t border-line pt-4 text-caption text-ink-muted">
               {submitting ? 'Submitting mastered challenges…' : submitted
-                ? 'Your mastered challenges were saved to your account.'
+                ? isAuthenticated
+                  ? 'Your mastered challenges were saved to your account.'
+                  : 'Your mastered challenges are saved in this browser and will sync when you sign in.'
                 : submitError || 'Your mastered challenges are ready to submit.'}
               {submitError && (
                 <button
@@ -90,7 +92,7 @@ export default function ChallengesPage() {
               )}
             </div>
           )}
-          {!isAuthenticated && (
+          {!isAuthenticated && masteredQuestionIds.length === 0 && (
             <p className="border-t border-line pt-4 text-caption text-ink-muted" role="status">
               Sign in to save correctly answered challenges to your progress.
             </p>
