@@ -21,10 +21,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -191,6 +193,24 @@ class ProfileFlowTests {
         mockMvc.perform(multipart("/api/profile/avatar")
                 .file(new MockMultipartFile("file", "avatar.png", "image/png", PNG_HEADER)))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void responsesIncludeBrowserSecurityHeaders() throws Exception {
+        Account account = createAccount("security-headers@example.com");
+        mockMvc.perform(get("/api/profile")
+                .secure(true)
+                .header("Authorization", bearer(account.token())))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Security-Policy",
+                        containsString("default-src 'self'")))
+                .andExpect(header().string("Content-Security-Policy",
+                        containsString("frame-ancestors 'none'")))
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
+                .andExpect(header().string("Permissions-Policy",
+                        "camera=(), microphone=(), geolocation=()"));
     }
 
     @Test

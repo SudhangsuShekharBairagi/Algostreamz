@@ -15,6 +15,7 @@ The profile response reuses the auth `UserResponse` DTO. It contains `id`, `emai
 | -------- | ------------------- | --------------------------------------------------- |
 | `GET`    | `/profile`          | Read the authenticated user's profile               |
 | `PUT`    | `/profile`          | Replace editable profile fields                     |
+| `POST`   | `/profile/avatar`   | Upload a profile image                              |
 | `PUT`    | `/profile/password` | Change password after current-password verification |
 | `DELETE` | `/profile`          | Delete the account after password confirmation      |
 
@@ -37,8 +38,21 @@ HTTPS URLs only), `college` and `location` to 120 each, and `studyYear` to an in
 ```
 
 The response is the updated profile DTO. Email and account identifiers are not editable.
-Profile columns are added through the project's existing Hibernate
-`spring.jpa.hibernate.ddl-auto=update` schema management.
+Profile columns are managed by Flyway migrations; Hibernate validates the schema at
+startup.
+
+### Upload avatar
+
+`POST /profile/avatar` accepts `multipart/form-data` with a `file` part. The authenticated
+user is taken from the bearer token. JPEG, PNG, and WebP files up to 2 MB are accepted;
+the declared media type must match the file signature. The response is the updated profile
+DTO, including the Cloudinary `secure_url`.
+
+Configure the optional `CLOUDINARY_URL` environment variable to enable uploads. Without
+it, this endpoint returns `503 Service Unavailable`; the rest of the application continues
+to work. Each user's image is stored under a user-specific Cloudinary folder and a stable
+avatar ID, so a replacement overwrites that user's previous image. Avatar URLs are public
+Cloudinary URLs; do not upload sensitive images.
 
 ### Change password
 
@@ -55,7 +69,8 @@ Success returns `204 No Content`.
 ```
 
 An incorrect current password returns `401`; a mismatch between the new password and its
-confirmation returns `400`.
+confirmation returns `400`. A successful password change revokes all existing JWTs for
+the account, so the client must sign in again.
 
 ### Delete account
 

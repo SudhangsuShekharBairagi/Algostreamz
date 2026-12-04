@@ -73,12 +73,28 @@ validation enabled in production and use the H2 `create-drop` configuration for 
 Email + password with one-time-code email verification and JWT sessions.
 Endpoints, error format, design decisions and known gaps:
 **[docs/auth-api.md](docs/auth-api.md)**.
-Profile fields, password changes, and account deletion:
+Profile fields, avatar uploads, password changes, account deletion, and progress:
 **[docs/profile-api.md](docs/profile-api.md)**.
 
 ```bash
-cd backend && ./mvnw test    # 12 integration tests, no external services needed
+cd backend && ./mvnw test    # H2 integration suite; no production services needed
 ```
+
+### Browser security
+
+The frontend sets a Content Security Policy in `frontend/index.html`, and the backend
+adds CSP, frame, referrer, permissions, content-type, and HTTPS-only HSTS headers to
+responses. Theme initialization is an external same-origin script so the policy can
+disallow inline JavaScript. No `innerHTML` or `dangerouslySetInnerHTML` sinks are used in
+the frontend source.
+
+The policy permits inline styles for existing visual components and HTTPS connections for
+the configurable API and remote avatar images. Restrict `connect-src` to the deployed API
+origin when maintaining a deployment-specific policy. JWTs remain in `localStorage`, so
+preventing injection and keeping dependencies current are still important.
+
+The CSP meta tag cannot enforce `frame-ancestors`; configure equivalent response headers
+on the static frontend host, since backend headers only protect responses served by it.
 
 ## Deployment
 

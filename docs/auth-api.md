@@ -49,7 +49,7 @@ All paths are relative to `VITE_API_BASE_URL` (default `/api`).
 | `POST` | `/auth/otp/request` | – | Email a sign-in code |
 | `POST` | `/auth/otp/verify` | – | Redeem a sign-in code, receive a session |
 | `GET` | `/auth/me` | Bearer | Current user |
-| `POST` | `/auth/logout` | Bearer | Sign out (client discards the token) |
+| `POST` | `/auth/logout` | Bearer | Revoke this account's existing tokens and sign out |
 
 ### Requests
 
@@ -105,6 +105,11 @@ Emails are matched case-insensitively and stored lower-cased, so `Ada@Example.co
 Authorization: Bearer <token>
 ```
 
+The JWT carries a token-version claim that is checked against the user's current
+`token_version` on each authenticated request. Logout increments that version, revoking
+all sessions for the account; changing the password does the same. Sign in again after
+either operation to receive a fresh token.
+
 ---
 
 ## Errors
@@ -147,6 +152,8 @@ Copy `backend/.env.example` to `backend/.env`. Five things are genuinely require
 | `CORS_ALLOWED_ORIGINS` | Your frontend origin, comma separated for several |
 
 Everything else has a working default. See `backend/.env.example` for the full annotated list.
+`CLOUDINARY_URL` is optional and enables profile avatar uploads; without it, uploads return
+`503 Service Unavailable` while the rest of the application remains available.
 
 **The app refuses to boot without `MAIL_FROM_EMAIL` or with a bad `JWT_SECRET`,** failing
 with a message naming the variable. That is deliberate: since email *is* the auth
@@ -205,9 +212,9 @@ setx JWT_SECRET "<paste something long>"
 ./mvnw spring-boot:run        # Windows: .\mvnw.cmd spring-boot:run
 ```
 
-Spring does not read `.env` on its own. Either export the variables in your shell, or run
-from an IDE with them in the run configuration. No `.env` loader was added on purpose —
-adding a dependency that reads secrets from a file in production tends to go wrong.
+The backend imports an optional `.env` from its working directory using Spring's config
+import. Run the wrapper from `backend/` for it to load `backend/.env`; when launching from
+an IDE or another directory, export the variables or configure them in the run profile.
 
 ```bash
 # frontend, in a second terminal
@@ -230,8 +237,8 @@ curl -X POST http://localhost:8080/api/auth/verify-email \
   -d '{"email":"you@example.com","code":"123456"}'
 ```
 
-`./mvnw test` runs 12 integration tests against H2 with a mocked mail sender — no Postgres
-or SMTP credentials needed, so it works in CI as-is.
+`./mvnw test` runs the integration suite against H2 with external services mocked — no
+Postgres or SMTP credentials are needed, so it works in CI as-is.
 
 ---
 
@@ -267,7 +274,7 @@ check at it.
 - `DATABASE_URL` / `JDBC_DATABASE_URL` / `POSTGRES_URL` are parsed automatically, so the
   three-platform Postgres convention works without code changes.
 - Cloudinary is optional — the bean only registers when `CLOUDINARY_URL` is non-empty, so a
-  deploy with no image uploads still boots.
+  deploy with no image uploads still boots. Configure it to enable avatar uploads.
 
 **Before going live:**
 
@@ -316,14 +323,17 @@ tokens exist to protect, so disabling the check is correct here rather than a sh
 
 ### Known limitations
 
-- **Logout does not revoke.** Tokens are stateless, so `/auth/logout` is a no-op on the
-  server and the client just discards the token. A stolen token stays valid until it
-  expires. Add a `jti` denylist in Redis if you need real revocation.
+- **Logout revokes all sessions for the account.** This is simple and reliable, but does
+  not distinguish devices; a logout on one device also requires sign-in again on others.
+  Every authenticated request reads the user's token version from the database, so auth
+  depends on database availability.
 - **The token is in `localStorage`**, which any script on the page can read — an XSS bug
-  becomes a session-theft bug. It is isolated in `frontend/src/services/tokenStore.js`, so
-  moving to httpOnly cookies is a change to one file.
-- **`spring.jpa.hibernate.ddl-auto=update`** is fine for a prototype but has no migration
-  history and no rollback. Adopt Flyway before the schema stops changing daily.
+  becomes a session-theft bug. The CSP and avoidance of unsafe HTML insertion reduce risk
+  but do not make script injection harmless. The token handling is isolated in
+  `frontend/src/services/tokenStore.js`.
+- **Migrations are forward-only.** Flyway applies versioned schema changes, while Hibernate
+  validates the resulting schema. Back up production data and test migrations before
+  deployment; an applied migration should be followed by a new migration, not edited.
 - **Rate limits are per-instance.** They are read from Postgres, so they hold across
   instances, but they are advisory rather than a hard distributed limit.
 - **There is no password reset yet.** Same shape as the login OTP: request a
