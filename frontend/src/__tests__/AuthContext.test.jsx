@@ -68,6 +68,24 @@ describe('AuthContext progress cleanup', () => {
     })
   })
 
+  it('clears local state when the logout request is already unauthorized', async () => {
+    await progressApi.completeVisualizer('bubble-sort')
+    render(
+      <AuthProvider>
+        <SessionControls />
+      </AuthProvider>,
+    )
+    tokenStore.set('test-token', 7)
+    authApi.logout.mockRejectedValue({ response: { status: 401 } })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+
+    await waitFor(() => {
+      expect(tokenStore.get()).toBeNull()
+      expect(localStorage.getItem('algostreamz.progress.guest.v1')).toBeNull()
+    })
+  })
+
   it('clears guest progress and token identity when the session expires', async () => {
     await progressApi.completeVisualizer('bubble-sort')
     render(

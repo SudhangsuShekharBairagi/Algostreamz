@@ -1,7 +1,9 @@
 package com.dsaviz;
 
+import com.dsaviz.dto.ChangePasswordRequest;
 import com.dsaviz.entity.User;
 import com.dsaviz.repository.UserRepository;
+import com.dsaviz.security.JwtService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -16,6 +18,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -32,6 +35,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,6 +54,12 @@ class AuthFlowTests {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     @MockBean
     private JavaMailSender mailSender;
@@ -124,6 +134,43 @@ class AuthFlowTests {
 
         mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer not.a.token"))
                 .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/auth/logout"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logoutRevokesTheCurrentToken() throws Exception {
+        Account account = createVerifiedAccount("logout@example.com", PASSWORD);
+
+        mockMvc.perform(get("/api/auth/me").header("Authorization", bearer(account.token())))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/auth/logout").header("Authorization", bearer(account.token())))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/auth/me").header("Authorization", bearer(account.token())))
+                .andExpect(status().isUnauthorized());
+        assertThat(userRepository.findById(account.userId()).orElseThrow().getTokenVersion()).isEqualTo(1);
+    }
+
+    @Test
+    void passwordChangeRevokesTheCurrentToken() throws Exception {
+        Account account = createVerifiedAccount("password-change@example.com", PASSWORD);
+
+        mockMvc.perform(put("/api/profile/password")
+                .header("Authorization", bearer(account.token()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                        new ChangePasswordRequest(PASSWORD, "new-password", "new-password"))))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/auth/me").header("Authorization", bearer(account.token())))
+                .andExpect(status().isUnauthorized());
+
+        User changed = userRepository.findById(account.userId()).orElseThrow();
+        assertThat(changed.getTokenVersion()).isEqualTo(1);
+        assertThat(passwordEncoder.matches("new-password", changed.getPasswordHash())).isTrue();
     }
 
     @Test
@@ -230,6 +277,15 @@ class AuthFlowTests {
                 .andExpect(jsonPath("$.fieldErrors.password").exists());
     }
 
+    private Account createVerifiedAccount(String email, String password) {
+        User user = new User();
+        user.setEmail(email);
+        user.setPasswordHash(passwordEncoder.encode(password));
+        user.setEmailVerified(true);
+        User saved = userRepository.save(user);
+        return new Account(saved.getId(), jwtService.issue(saved));
+    }
+
     private void register(String email, String password) throws Exception {
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -267,5 +323,12 @@ class AuthFlowTests {
         ObjectNode node = (ObjectNode) objectMapper.readTree(json);
         node.remove("timestamp");
         return node.toString();
+    }
+
+    private static String bearer(String token) {
+        return "Bearer " + token;
+    }
+
+    private record Account(Long userId, String token) {
     }
 }

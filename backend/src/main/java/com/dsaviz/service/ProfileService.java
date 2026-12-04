@@ -53,7 +53,7 @@ public class ProfileService {
 
     @Transactional
     public void changePassword(AuthPrincipal principal, ChangePasswordRequest request) {
-        User user = getUser(principal);
+        User user = getUserForUpdate(principal);
         if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
             throw new UnauthorizedException("Current password is incorrect.");
         }
@@ -64,6 +64,7 @@ public class ProfileService {
             throw new BadRequestException("New password must be different from the current password.");
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.setTokenVersion(Math.incrementExact(user.getTokenVersion()));
         userRepository.save(user);
     }
 
@@ -80,6 +81,15 @@ public class ProfileService {
 
     private User getUser(AuthPrincipal principal) {
         User user = userRepository.findById(principal.id())
+                .orElseThrow(() -> new UnauthorizedException("Account no longer exists"));
+        if (!user.isEnabled()) {
+            throw new ForbiddenException("This account has been disabled.");
+        }
+        return user;
+    }
+
+    private User getUserForUpdate(AuthPrincipal principal) {
+        User user = userRepository.findByIdForUpdate(principal.id())
                 .orElseThrow(() -> new UnauthorizedException("Account no longer exists"));
         if (!user.isEnabled()) {
             throw new ForbiddenException("This account has been disabled.");

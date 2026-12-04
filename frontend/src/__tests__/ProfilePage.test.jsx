@@ -13,6 +13,7 @@ import { AuthProvider } from "../context/AuthContext";
 import { ThemeProvider } from "../context/ThemeContext";
 import { ZenProvider } from "../context/ZenContext";
 import Navbar from "../components/layout/Navbar";
+import Login from "../pages/Login";
 import ProfilePage from "../pages/ProfilePage";
 import authApi from "../services/authApi";
 import profileApi from "../services/profileApi";
@@ -40,6 +41,7 @@ function renderProfile() {
             <Navbar />
             <Routes>
               <Route path="/profile" element={<ProfilePage />} />
+              <Route path="/login" element={<Login />} />
               <Route path="/" element={<h1>Home destination</h1>} />
             </Routes>
           </AuthProvider>
@@ -110,6 +112,31 @@ describe("ProfilePage", () => {
     expect(
       screen.getByRole("link", { name: "Open profile for Ada Byron" }),
     ).toBeTruthy();
+  });
+
+  it("signs out and prompts for re-login after a successful password change", async () => {
+    renderProfile();
+    await screen.findByRole("link", { name: "Open profile for Ada Lovelace" });
+    fireEvent.change(screen.getByLabelText("Current password"), {
+      target: { value: "current-password" },
+    });
+    fireEvent.change(screen.getByLabelText("New password"), {
+      target: { value: "new-password" },
+    });
+    fireEvent.change(screen.getByLabelText("Confirm new password"), {
+      target: { value: "new-password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+
+    expect(await screen.findByText(
+      "Password changed. Sign in again with your new password.",
+    )).toBeTruthy();
+    expect(profileApi.changePassword).toHaveBeenCalledWith({
+      currentPassword: "current-password",
+      newPassword: "new-password",
+      confirmPassword: "new-password",
+    });
+    expect(authApi.logout).toHaveBeenCalled();
   });
 
   it("shows inline validation errors and does not submit invalid profile data", async () => {

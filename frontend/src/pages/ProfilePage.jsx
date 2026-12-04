@@ -293,12 +293,11 @@ export default function ProfilePage() {
     setPasswordSaving(true);
     try {
       await profileApi.changePassword(passwordForm);
-      setPasswordForm({
-        currentPassword: "",
-        newPassword: "",
-        confirmPassword: "",
+      await signOut();
+      navigate(ROUTES.LOGIN, {
+        replace: true,
+        state: { notice: "Password changed. Sign in again with your new password." },
       });
-      setToast({ type: "success", message: "Password changed." });
     } catch (error) {
       setPasswordErrors(fieldErrors(error) || {});
       setToast({

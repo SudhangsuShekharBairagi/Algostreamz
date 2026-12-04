@@ -33,7 +33,7 @@ export function AuthProvider({ children }) {
     try {
       await authApi.logout();
     } catch {
-      // Tokens are stateless, so a failed call changes nothing locally. Clear anyway.
+      // Local logout must complete even when the server has already revoked the token.
     } finally {
       progressApi.clearGuestProgress();
       tokenStore.clear();

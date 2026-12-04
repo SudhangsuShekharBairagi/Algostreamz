@@ -1,5 +1,6 @@
 package com.dsaviz.security;
 
+import com.dsaviz.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -29,9 +30,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private static final String PREFIX = "Bearer ";
 
     private final JwtService jwtService;
+    private final UserRepository userRepository;
 
-    public JwtAuthFilter(JwtService jwtService) {
+    public JwtAuthFilter(JwtService jwtService, UserRepository userRepository) {
         this.jwtService = jwtService;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -50,6 +53,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         jwtService.parse(token).ifPresent(claims -> {
             Long userId = parseUserId(claims);
             if (userId == null) {
+                return;
+            }
+            Object tokenVersionClaim = claims.get("tv");
+            if (!(tokenVersionClaim instanceof Number tokenVersion)) {
+                return;
+            }
+            UserRepository.AuthState authState = userRepository.findAuthStateById(userId).orElse(null);
+            if (authState == null || !authState.getEnabled()
+                    || authState.getTokenVersion() != tokenVersion.longValue()) {
                 return;
             }
             AuthPrincipal principal = new AuthPrincipal(

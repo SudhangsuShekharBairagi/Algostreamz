@@ -77,6 +77,8 @@ export default function Login() {
           </p>
         </div>
 
+        {location.state?.notice && <Alert tone="success">{location.state.notice}</Alert>}
+
         <form onSubmit={submit} className="space-y-4">
           <Field
             id="email"

@@ -5,7 +5,7 @@ const USER_ID_KEY = 'dsaviz.user-id'
  * Centralised so switching to httpOnly cookies later is a change to this file only.
  *
  * localStorage is readable by any script on the page, so an XSS bug becomes a session
- * theft bug. That trade-off buys instant revocation-free reloads; revisit it if the app
+ * theft bug. That trade-off keeps sessions across reloads; revisit it if the app
  * ever renders untrusted HTML.
  */
 export const tokenStore = {

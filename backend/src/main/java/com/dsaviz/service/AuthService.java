@@ -164,6 +164,17 @@ public class AuthService {
         return UserResponse.from(user);
     }
 
+    @Transactional
+    public void logout(AuthPrincipal principal) {
+        User user = userRepository.findByIdForUpdate(principal.id())
+                .orElseThrow(() -> new UnauthorizedException("Account no longer exists"));
+        if (!user.isEnabled()) {
+            throw new ForbiddenException("This account has been disabled.");
+        }
+        user.setTokenVersion(Math.incrementExact(user.getTokenVersion()));
+        userRepository.save(user);
+    }
+
     private AuthResponse sessionFor(User user) {
         String token = jwtService.issue(user);
         return AuthResponse.bearer(token, jwtService.getExpirationMs(), UserResponse.from(user));

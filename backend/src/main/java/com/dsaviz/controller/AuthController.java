@@ -12,8 +12,8 @@ import com.dsaviz.service.AuthService;
 import com.dsaviz.util.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -86,13 +86,9 @@ public class AuthController {
         return ResponseEntity.ok(authService.currentUser(principal));
     }
 
-    /**
-     * Tokens are stateless, so there is no server-side session to destroy. This endpoint
-     * exists to give the frontend one call to make on sign-out, and to leave room for a
-     * denylist later without changing the client.
-     */
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout() {
-        return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
+    public ResponseEntity<Void> logout(@AuthenticationPrincipal AuthPrincipal principal) {
+        authService.logout(principal);
+        return ResponseEntity.noContent().build();
     }
 }

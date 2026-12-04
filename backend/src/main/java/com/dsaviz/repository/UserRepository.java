@@ -17,4 +17,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")
     Optional<User> findByIdForUpdate(@Param("id") Long id);
+
+    @Query("select u.tokenVersion as tokenVersion, u.enabled as enabled from User u where u.id = :id")
+    Optional<AuthState> findAuthStateById(@Param("id") Long id);
+
+    interface AuthState {
+        int getTokenVersion();
+
+        boolean getEnabled();
+    }
 }
