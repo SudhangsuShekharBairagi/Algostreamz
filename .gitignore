@@ -8,6 +8,7 @@ node_modules/
 .env
 .env.local
 .env.*.local
+backend/.env
 backend/src/main/resources/application-local.yml
 backend/src/main/resources/application-local.properties
 

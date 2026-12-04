@@ -22,10 +22,7 @@ public class OtpProperties {
     /** Ceiling on sends per client IP per rolling hour, to blunt enumeration from one host. */
     private int maxPerHourPerIp = 20;
 
-    /**
-     * Secret mixed into the code digest. Defaults to the JWT secret so there is nothing
-     * extra to configure; override with OTP_PEPPER to rotate it independently.
-     */
+    /** Secret mixed into the code digest; configured from OTP_PEPPER or JWT_SECRET. */
     private String pepper = "";
 
     public int getTtlMinutes() {
