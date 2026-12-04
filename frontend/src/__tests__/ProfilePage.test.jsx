@@ -63,6 +63,9 @@ beforeEach(() => {
   vi.spyOn(profileApi, "update").mockImplementation(async (payload) => ({
     data: { ...account, ...payload },
   }));
+  vi.spyOn(profileApi, "uploadAvatar").mockResolvedValue({
+    data: { ...account, avatarUrl: "https://example.com/avatar.png" },
+  });
   vi.spyOn(profileApi, "changePassword").mockResolvedValue({ data: null });
   vi.spyOn(profileApi, "deleteAccount").mockResolvedValue({ data: null });
 });
@@ -112,6 +115,51 @@ describe("ProfilePage", () => {
     expect(
       screen.getByRole("link", { name: "Open profile for Ada Byron" }),
     ).toBeTruthy();
+  });
+
+  it("previews and uploads an avatar, showing loading and upload errors", async () => {
+    const createObjectURL = vi.fn(() => "blob:avatar-preview");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+    let finishUpload;
+    profileApi.uploadAvatar.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishUpload = resolve;
+        }),
+    );
+    renderProfile();
+    await screen.findByRole("link", { name: "Open profile for Ada Lovelace" });
+
+    const file = new File(["png data"], "avatar.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText("Upload profile image"), {
+      target: { files: [file] },
+    });
+    expect(await screen.findByAltText("Selected avatar preview")).toBeTruthy();
+    expect(createObjectURL).toHaveBeenCalledWith(file);
+
+    fireEvent.click(screen.getByRole("button", { name: "Upload avatar" }));
+    expect(
+      screen.getByRole("button", { name: "Uploading..." }).disabled,
+    ).toBe(true);
+    finishUpload({
+      data: { ...account, avatarUrl: "https://example.com/avatar.png" },
+    });
+    expect(await screen.findByText("Avatar uploaded.")).toBeTruthy();
+    expect(profileApi.uploadAvatar).toHaveBeenCalledWith(file);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:avatar-preview");
+    expect(screen.getByLabelText("Upload profile image").value).toBe("");
+
+    profileApi.uploadAvatar.mockRejectedValueOnce(
+      new Error("Avatar service unavailable"),
+    );
+    fireEvent.change(screen.getByLabelText("Upload profile image"), {
+      target: { files: [file] },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Upload avatar" }));
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Avatar service unavailable",
+    );
   });
 
   it("signs out and prompts for re-login after a successful password change", async () => {

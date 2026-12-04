@@ -16,12 +16,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -31,6 +33,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ProfileFlowTests {
 
     private static final String PASSWORD = "current-password";
+    private static final byte[] PNG_HEADER = {
+            (byte) 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a
+    };
 
     @Autowired
     private MockMvc mockMvc;
@@ -183,6 +188,48 @@ class ProfileFlowTests {
         mockMvc.perform(delete("/api/profile").contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(new DeleteAccountRequest(PASSWORD))))
                 .andExpect(status().isUnauthorized());
+        mockMvc.perform(multipart("/api/profile/avatar")
+                .file(new MockMultipartFile("file", "avatar.png", "image/png", PNG_HEADER)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void avatarUploadRequiresAConfiguredCloudinaryClient() throws Exception {
+        Account account = createAccount("avatar-unconfigured@example.com");
+        MockMultipartFile file = new MockMultipartFile(
+                "file", "avatar.png", "image/png", PNG_HEADER);
+
+        mockMvc.perform(multipart("/api/profile/avatar")
+                .file(file)
+                .header("Authorization", bearer(account.token())))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message").value("Avatar uploads are not configured."));
+    }
+
+    @Test
+    void avatarUploadRejectsUnsupportedTypesAndMismatchedImageSignatures() throws Exception {
+        Account account = createAccount("avatar-invalid@example.com");
+
+        mockMvc.perform(multipart("/api/profile/avatar")
+                .file(new MockMultipartFile("file", "avatar.txt", "text/plain", "not an image".getBytes()))
+                .header("Authorization", bearer(account.token())))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(multipart("/api/profile/avatar")
+                .file(new MockMultipartFile("file", "avatar.png", "image/png", "not a png".getBytes()))
+                .header("Authorization", bearer(account.token())))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void avatarUploadRejectsFilesLargerThanTwoMegabytes() throws Exception {
+        Account account = createAccount("avatar-oversized@example.com");
+        byte[] oversizedFile = new byte[2 * 1024 * 1024 + 1];
+
+        mockMvc.perform(multipart("/api/profile/avatar")
+                .file(new MockMultipartFile("file", "avatar.png", "image/png", oversizedFile))
+                .header("Authorization", bearer(account.token())))
+                .andExpect(status().isPayloadTooLarge());
     }
 
     private Account createAccount(String email) {

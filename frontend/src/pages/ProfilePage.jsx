@@ -52,6 +52,10 @@ export default function ProfilePage() {
   const [profileErrors, setProfileErrors] = useState({});
   const [pageError, setPageError] = useState("");
   const [toast, setToast] = useState(null);
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [avatarPreview, setAvatarPreview] = useState("");
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarError, setAvatarError] = useState("");
   const [progress, setProgress] = useState(null);
   const [progressUnavailable, setProgressUnavailable] = useState(false);
   const [passwordForm, setPasswordForm] = useState({
@@ -67,6 +71,7 @@ export default function ProfilePage() {
   const [deleting, setDeleting] = useState(false);
   const dialogRef = useRef(null);
   const deleteTriggerRef = useRef(null);
+  const avatarInputRef = useRef(null);
   const isDirty = useMemo(
     () =>
       editing &&
@@ -113,6 +118,16 @@ export default function ProfilePage() {
     const timeout = setTimeout(() => setToast(null), 5000);
     return () => clearTimeout(timeout);
   }, [toast]);
+
+  useEffect(() => {
+    if (!avatarFile) {
+      setAvatarPreview("");
+      return undefined;
+    }
+    const previewUrl = URL.createObjectURL(avatarFile);
+    setAvatarPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [avatarFile]);
 
   useEffect(() => {
     if (!isDirty) return undefined;
@@ -275,6 +290,26 @@ export default function ProfilePage() {
     }
   };
 
+  const uploadAvatar = async (event) => {
+    event.preventDefault();
+    if (!avatarFile) return;
+    setAvatarUploading(true);
+    setAvatarError("");
+    try {
+      const { data } = await profileApi.uploadAvatar(avatarFile);
+      setProfile(data);
+      setForm(toProfileForm(data));
+      syncUser(data);
+      setAvatarFile(null);
+      if (avatarInputRef.current) avatarInputRef.current.value = "";
+      setToast({ type: "success", message: "Avatar uploaded." });
+    } catch (error) {
+      setAvatarError(errorMessage(error, "Unable to upload your avatar."));
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
   const savePassword = async (event) => {
     event.preventDefault();
     const errors = {};
@@ -422,6 +457,53 @@ export default function ProfilePage() {
               <p className="text-caption text-ink-muted">{profile.email}</p>
             </div>
           </div>
+
+          <form
+            onSubmit={uploadAvatar}
+            className="flex flex-wrap items-end gap-3 border-b border-line pb-5"
+          >
+            {avatarPreview && (
+              <img
+                src={avatarPreview}
+                alt="Selected avatar preview"
+                className="h-12 w-12 rounded-full border border-line object-cover"
+              />
+            )}
+            <div className="min-w-0 flex-1 space-y-1">
+              <label
+                htmlFor="avatarUpload"
+                className="block text-caption font-medium text-ink"
+              >
+                Upload profile image
+              </label>
+              <input
+                id="avatarUpload"
+                ref={avatarInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(event) => {
+                  setAvatarFile(event.target.files?.[0] || null);
+                  setAvatarError("");
+                }}
+                className="block w-full text-caption text-ink-muted file:mr-3 file:rounded-md file:border file:border-line file:bg-surface file:px-3 file:py-2 file:text-caption file:font-medium file:text-ink"
+              />
+              <p className="text-micro text-ink-faint">
+                JPEG, PNG, or WebP; maximum 2 MB.
+              </p>
+            </div>
+            <button
+              type="submit"
+              disabled={!avatarFile || avatarUploading}
+              className="btn-ghost min-h-10 border border-line px-4 text-caption font-semibold text-ink focus-ring disabled:opacity-50"
+            >
+              {avatarUploading ? "Uploading..." : "Upload avatar"}
+            </button>
+            {avatarError && (
+              <p className="w-full text-caption text-state-swap" role="alert">
+                {avatarError}
+              </p>
+            )}
+          </form>
 
           {editing ? (
             <form onSubmit={saveProfile} noValidate className="space-y-5">
