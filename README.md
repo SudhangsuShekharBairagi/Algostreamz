@@ -55,6 +55,19 @@ A Maven wrapper is included, so no local Maven install is needed. Copy
 `JWT_SECRET` values — see **[docs/auth-api.md](docs/auth-api.md)** for the full walkthrough,
 including Brevo setup and deployment.
 
+### Database migrations
+
+Production schema changes are managed by Flyway from
+`backend/src/main/resources/db/migration/`. New empty databases apply the versioned SQL
+migrations in order. Existing databases are baselined at version 1 so the baseline
+describes their current schema without recreating the existing tables; later migrations
+are then applied normally. Hibernate validates the resulting schema at startup.
+
+To make a schema change, add a new immutable migration such as
+`V3__describe_change.sql`, then `V4__describe_next_change.sql` for the next change. Never
+edit a migration that has already been applied; add a new version instead. Keep Hibernate
+validation enabled in production and use the H2 `create-drop` configuration for tests.
+
 ### Authentication
 
 Email + password with one-time-code email verification and JWT sessions.
