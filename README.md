@@ -77,7 +77,11 @@ Profile fields, avatar uploads, password changes, account deletion, and progress
 **[docs/profile-api.md](docs/profile-api.md)**.
 
 ```bash
+<<<<<<< HEAD
 cd backend && ./mvnw test    # H2 integration suite; no production services needed
+=======
+cd backend && ./mvnw test    # 26 integration tests, no external services needed
+>>>>>>> ec54a96dbcee286cfb2ef9ffbcd8ee2cca08ab35
 ```
 
 ### Browser security
