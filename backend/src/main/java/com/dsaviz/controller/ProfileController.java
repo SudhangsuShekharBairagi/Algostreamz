@@ -5,8 +5,13 @@ import com.dsaviz.dto.DeleteAccountRequest;
 import com.dsaviz.dto.ProfileUpdateRequest;
 import com.dsaviz.dto.UserResponse;
 import com.dsaviz.security.AuthPrincipal;
+<<<<<<< HEAD
+import com.dsaviz.service.AuthRateLimitService;
+=======
 import com.dsaviz.service.AvatarService;
+>>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 import com.dsaviz.service.ProfileService;
+import com.dsaviz.util.ClientIpResolver;
 import jakarta.validation.Valid;
 import java.io.IOException;
 import org.springframework.http.HttpStatus;
@@ -21,18 +26,30 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+<<<<<<< HEAD
+import jakarta.servlet.http.HttpServletRequest;
+=======
 import org.springframework.web.multipart.MultipartFile;
+>>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 
 @RestController
 @RequestMapping("/api/profile")
 public class ProfileController {
 
     private final ProfileService profileService;
+<<<<<<< HEAD
+    private final AuthRateLimitService rateLimitService;
+
+    public ProfileController(ProfileService profileService, AuthRateLimitService rateLimitService) {
+        this.profileService = profileService;
+        this.rateLimitService = rateLimitService;
+=======
     private final AvatarService avatarService;
 
     public ProfileController(ProfileService profileService, AvatarService avatarService) {
         this.profileService = profileService;
         this.avatarService = avatarService;
+>>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
     }
 
     @GetMapping
@@ -54,7 +71,9 @@ public class ProfileController {
 
     @PutMapping("/password")
     public ResponseEntity<Void> changePassword(@AuthenticationPrincipal AuthPrincipal principal,
-            @Valid @RequestBody ChangePasswordRequest request) {
+            @Valid @RequestBody ChangePasswordRequest request,
+            HttpServletRequest servletRequest) {
+        rateLimitService.check("change-password", ClientIpResolver.resolve(servletRequest), principal.email());
         profileService.changePassword(principal, request);
         return ResponseEntity.noContent().build();
     }

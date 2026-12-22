@@ -10,13 +10,14 @@ public class MailProperties {
     /** Display name shown in the recipient's inbox. */
     private String fromName = "DSA Viz";
 
-    /** Envelope sender. On Brevo this must be a verified sender/address. */
+    /** Verified sender address registered with Brevo. */
     private String fromEmail = "";
 
     private String appName = "DSA Viz";
 
-    /** Frontend origin used to build the "sign in" link inside the email body. */
     private String appUrl = "http://localhost:5173";
+
+    private String brevoApiKey = "";
 
     public String getFromName() {
         return fromName;
@@ -48,5 +49,13 @@ public class MailProperties {
 
     public void setAppUrl(String appUrl) {
         this.appUrl = appUrl;
+    }
+
+    public String getBrevoApiKey() {
+        return brevoApiKey;
+    }
+
+    public void setBrevoApiKey(String brevoApiKey) {
+        this.brevoApiKey = brevoApiKey;
     }
 }

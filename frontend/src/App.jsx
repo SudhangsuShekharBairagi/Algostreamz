@@ -18,6 +18,7 @@ import ResetPassword from "./pages/ResetPassword";
 import NotFoundPage from "./pages/NotFoundPage";
 import { useAuth } from "./context/AuthContext";
 import { ROUTES } from "./config/siteLinks";
+import ApiWakeupNotice from "./components/common/ApiWakeupNotice";
 
 const ExperimentPage = lazy(() => import("./pages/ExperimentPage"));
 
@@ -37,50 +38,60 @@ function RequireAuth({ children }) {
 
 function App() {
   return (
+<<<<<<< HEAD
+    <>
+      <ApiWakeupNotice />
+      <Routes>
+        {/* Standalone Auth Pages */}
+        <Route path={ROUTES.LOGIN} element={<Login />} />
+        <Route path={ROUTES.VERIFY_EMAIL} element={<VerifyEmail />} />
+=======
     <Routes>
       {/* Standalone Auth Pages */}
       <Route path={ROUTES.LOGIN} element={<Login />} />
       <Route path={ROUTES.VERIFY_EMAIL} element={<VerifyEmail />} />
       <Route path={ROUTES.FORGOT_PASSWORD} element={<ForgotPassword />} />
       <Route path={ROUTES.RESET_PASSWORD} element={<ResetPassword />} />
+>>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 
-      {/* Main Application Layout Shell */}
-      <Route element={<AppShell />}>
-        <Route path={ROUTES.HOME} element={<LandingPage />} />
-        <Route path={ROUTES.ALGORITHMS} element={<AlgorithmsPage />} />
-        <Route path={ROUTES.VISUALIZER} element={<VisualizerPage />} />
-        <Route path={ROUTES.PLAYGROUND} element={<PlaygroundPage />} />
-        <Route path={ROUTES.RACE} element={<RaceModePage />} />
-        <Route
-          path={ROUTES.EXPERIMENT}
-          element={
-            <Suspense fallback={<p className="py-8 text-caption text-ink-muted" role="status">Loading experiment lab…</p>}>
-              <ExperimentPage />
-            </Suspense>
-          }
-        />
-        <Route path={ROUTES.CHALLENGES} element={<ChallengesPage />} />
-        <Route
-          path={ROUTES.PROGRESS}
-          element={
-            <RequireAuth>
-              <ProgressPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path={ROUTES.PROFILE}
-          element={
-            <RequireAuth>
-              <ProfilePage />
-            </RequireAuth>
-          }
-        />
-        <Route path={ROUTES.CONTACT} element={<ContactPage />} />
-        <Route path={ROUTES.DESIGN_SYSTEM} element={<DesignSystemPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
+        {/* Main Application Layout Shell */}
+        <Route element={<AppShell />}>
+          <Route path={ROUTES.HOME} element={<LandingPage />} />
+          <Route path={ROUTES.ALGORITHMS} element={<AlgorithmsPage />} />
+          <Route path={ROUTES.VISUALIZER} element={<VisualizerPage />} />
+          <Route path={ROUTES.PLAYGROUND} element={<PlaygroundPage />} />
+          <Route path={ROUTES.RACE} element={<RaceModePage />} />
+          <Route
+            path={ROUTES.EXPERIMENT}
+            element={
+              <Suspense fallback={<p className="py-8 text-caption text-ink-muted" role="status">Loading experiment lab…</p>}>
+                <ExperimentPage />
+              </Suspense>
+            }
+          />
+          <Route path={ROUTES.CHALLENGES} element={<ChallengesPage />} />
+          <Route
+            path={ROUTES.PROGRESS}
+            element={
+              <RequireAuth>
+                <ProgressPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path={ROUTES.PROFILE}
+            element={
+              <RequireAuth>
+                <ProfilePage />
+              </RequireAuth>
+            }
+          />
+          <Route path={ROUTES.CONTACT} element={<ContactPage />} />
+          <Route path={ROUTES.DESIGN_SYSTEM} element={<DesignSystemPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Routes>
+    </>
   );
 }
 

@@ -72,9 +72,15 @@ export function AuthProvider({ children }) {
           setUser(data);
         }
       })
+<<<<<<< HEAD
+      .catch((error) => {
+        const status = error?.response?.status
+        if (status === 401 || status === 403) tokenStore.clear()
+=======
       .catch(() => {
         progressApi.clearGuestProgress();
         tokenStore.clear();
+>>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
         if (!cancelled) setUser(null);
       })
       .finally(() => {

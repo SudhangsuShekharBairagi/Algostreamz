@@ -1,6 +1,12 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+<<<<<<< HEAD
+// The API client points directly at localhost:8080 during local development.
+export default defineConfig({
+  plugins: [react()],
+})
+=======
 export default defineConfig({
   plugins: [
     react(),
@@ -24,3 +30,4 @@ export default defineConfig({
     },
   },
 })
+>>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312

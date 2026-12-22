@@ -1,8 +1,7 @@
 # Email OTP authentication
 
-Password + one-time-code auth for the Spring Boot backend, with the code delivered over
-plain SMTP. Nothing in the code knows which mail provider it is talking to, so the same
-build runs on any host and against any relay.
+Password + one-time-code auth for the Spring Boot backend, with one-time codes delivered
+through Brevo's HTTP API.
 
 - [The flow](#the-flow)
 - [API contract](#api-contract)
@@ -43,7 +42,9 @@ There are three OTP purposes, stored separately and never interchangeable:
 
 ## API contract
 
-All paths are relative to `VITE_API_BASE_URL` (default `/api`).
+All paths are relative to `VITE_API_BASE_URL`. On `localhost` and `127.0.0.1`, the
+frontend uses `http://localhost:8080/api`. Configure the deployed Render API URL (including
+`/api`) as `VITE_API_BASE_URL` in Vercel.
 
 | Method | Path | Auth | Purpose |
 | --- | --- | --- | --- |
@@ -58,6 +59,17 @@ All paths are relative to `VITE_API_BASE_URL` (default `/api`).
 | `GET` | `/auth/me` | Bearer | Current user |
 | `POST` | `/auth/logout` | Bearer | Revoke this account's existing tokens and sign out |
 
+### Admin and rate limits
+
+`GET /api/admin/ping` is a method-security demonstration and requires the `ADMIN` role.
+User responses include the string-valued `role` and `authProvider` fields (`LOCAL` by
+default; `GOOGLE` is reserved for a future provider flow).
+
+Authentication endpoints and password changes are rate-limited independently by client IP
+and identifier. `AUTH_RATE_LIMIT_WINDOW_SECONDS`, `AUTH_RATE_LIMIT_MAX_PER_IP`,
+`AUTH_RATE_LIMIT_MAX_PER_IDENTIFIER`, and `AUTH_RATE_LIMIT_MAX_BUCKETS` configure the
+in-memory limits. A `429` response includes a `Retry-After` header.
+
 ### Requests
 
 ```jsonc
@@ -70,7 +82,7 @@ All paths are relative to `VITE_API_BASE_URL` (default `/api`).
 // POST /auth/resend-verification
 { "email": "you@example.com" }
 
-// POST /auth/login
+// POST /auth/login             password: 8-72 chars
 { "email": "you@example.com", "password": "correct-horse-battery" }
 
 // POST /auth/otp/request
@@ -146,35 +158,51 @@ Every failure, from every layer, returns the same envelope:
 | `401` | Wrong password, missing/invalid/expired token |
 | `403` | Email not verified yet, account disabled |
 | `404` | No such endpoint |
-| `409` | Email already registered |
-| `429` | Send cooldown, or per-hour send ceiling hit |
+| `409` | Registration could not be completed |
+| `429` | Auth or OTP rate limit; includes a `Retry-After` header |
 | `502` | The mail relay rejected the message — retry shortly |
+
+Duplicate registration uses the same generic conflict message regardless of the account's
+verification state. Resend-verification and sign-in-code requests use the same success
+message for unknown addresses and requests suppressed by delivery limits.
 
 ---
 
 ## What you have to configure
 
-Copy `backend/.env.example` to `backend/.env`. Five things are genuinely required:
+Configure these environment variables in the runtime environment:
 
 | Variable | Notes |
 | --- | --- |
-| `DATABASE_URL` *or* `SPRING_DATASOURCE_URL` + `_USERNAME` + `_PASSWORD` | All PaaS Postgres add-ons inject `DATABASE_URL`; the app parses it |
-| `MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD` | SMTP relay |
-| `MAIL_FROM_EMAIL` | Must be **verified with your provider** |
+| `DATABASE_URL` | PostgreSQL URL supplied by Neon or Render; supported as a fallback |
+| `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | Optional explicit JDBC connection settings |
+| `BREVO_API_KEY`, `MAIL_FROM_EMAIL` | Brevo REST API key and a **verified sender**; if the API key is blank, email uses SMTP |
+| `MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD` | Optional SMTP fallback settings; SMTP uses port 587 with authentication and STARTTLS |
 | `JWT_SECRET` | `openssl rand -base64 48`; startup fails if absent or under 32 bytes |
-| `CORS_ALLOWED_ORIGINS` | Your frontend origin, comma separated for several |
+| `APP_URL`, `CORS_ALLOWED_ORIGINS` | Frontend URL and comma-separated allowed origins |
+| `JWT_EXPIRATION_MS` | Token lifetime in milliseconds; defaults to one day |
+| `AUTH_RATE_LIMIT_*` | Optional per-action rolling-window limits; defaults are 60 requests/IP and 10 requests/identifier per minute |
 
+<<<<<<< HEAD
+See `backend/.env.example` for a placeholder-only environment template.
+=======
 Everything else has a working default. See `backend/.env.example` for the full annotated list.
 `CLOUDINARY_URL` is optional and enables profile avatar uploads; without it, uploads return
 `503 Service Unavailable` while the rest of the application remains available.
+>>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 
-**The app refuses to boot without `MAIL_FROM_EMAIL` or with a bad `JWT_SECRET`,** failing
-with a message naming the variable. That is deliberate: since email *is* the auth
-mechanism, starting into a state where every login fails is worse than not starting.
+Mail delivery fails with a clear 502 response and a secret-free server log if the configured
+Brevo or SMTP provider rejects the request. The application properties contain no credential
+defaults.
 
 **JWT_SECRET and OTP_PEPPER.** The OTP pepper defaults to `JWT_SECRET`, so there is nothing
 extra to set. Set it separately if you want to rotate OTP hashing without touching sessions.
 Changing either invalidates all outstanding codes.
+
+OTP digests use HMAC-SHA256 with the server-side OTP pepper and are compared in constant
+time. Codes are scoped to a purpose (`EMAIL_VERIFICATION`, `LOGIN`, or `PASSWORD_RESET`).
+The password-reset purpose is reserved for a future reset flow; password reset is not
+currently exposed by this application. Expired OTP rows are cleaned every 15 minutes.
 
 ---
 
@@ -187,29 +215,14 @@ Brevo (formerly Sendinblue) free tier: 300 emails/day.
    Verify an address on a domain you control (SPF/DKIM are added for you).
    **This is the step people miss.** An unverified sender makes Brevo silently discard the
    message — the API returns success, nothing arrives, and you will debug the wrong thing.
-3. **SMTP & API** -> *SMTP* -> *Generate a new SMTP key*.
-   - `MAIL_USERNAME` is the generated **login** (looks like `xsmtpsib-...`), *not* your account email.
-   - `MAIL_PASSWORD` is the **SMTP key**, *not* your account password.
-4. Copy `.env.example` to `.env` and fill it in with those values plus `MAIL_FROM_EMAIL`
-   from step 2.
+3. **SMTP & API** -> *API Keys* -> generate an API key and store it as `BREVO_API_KEY`.
+4. Set `MAIL_FROM_EMAIL` to the verified address from step 2.
 5. Confirm your domain in Brevo (*Senders & Domains* -> *Domains*) so the SPF record is
    published. Without it, deliverability to Gmail and Outlook is poor.
 
 **Watch the daily ceiling.** Brevo suspends accounts that exceed their quota, which would
 take email login down entirely. The per-hour limits above (5 per address, 20 per IP) are
 what keep a signup script from getting you there.
-
-**Switching provider later** — Gmail, SES, Postmark — is a variable change only:
-
-```properties
-# Gmail (needs a 2FA app password, and will be locked out if Google flags it)
-MAIL_HOST=smtp.gmail.com        MAIL_USERNAME=<your gmail address>
-                               MAIL_PASSWORD=<16-char app password>
-
-# Amazon SES
-MAIL_HOST=email-smtp.us-east-1.amazonaws.com
-MAIL_PORT=587
-```
 
 ---
 
@@ -218,16 +231,23 @@ MAIL_PORT=587
 The repo now ships a Maven wrapper, so no local Maven install is needed.
 
 ```bash
-# backend
+# backend (for direct Maven runs)
 cd backend
-cp .env.example .env          # then edit it
-setx JWT_SECRET "<paste something long>"
+copy src\main\resources\application-example.properties src\main\resources\application.properties
 ./mvnw spring-boot:run        # Windows: .\mvnw.cmd spring-boot:run
 ```
 
+<<<<<<< HEAD
+`application.properties` is ignored and should be created from the tracked example.
+Set the environment variables in your shell or IDE run configuration; Spring does not load
+`.env` files automatically. For PostgreSQL + backend in Docker, copy
+`backend/.env.example` to the repository root as `.env`, replace the placeholders, then
+run `docker compose up --build`.
+=======
 The backend imports an optional `.env` from its working directory using Spring's config
 import. Run the wrapper from `backend/` for it to load `backend/.env`; when launching from
 an IDE or another directory, export the variables or configure them in the run profile.
+>>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 
 ```bash
 # frontend, in a second terminal
@@ -251,19 +271,26 @@ curl -X POST http://localhost:8080/api/auth/verify-email \
 ```
 
 <<<<<<< HEAD
+`./mvnw test` runs integration tests against H2 with a mocked `EmailService` — no Postgres
+or Brevo credentials are needed.
+=======
+<<<<<<< HEAD
 `./mvnw test` runs the integration suite against H2 with external services mocked — no
 Postgres or SMTP credentials are needed, so it works in CI as-is.
 =======
 `./mvnw test` runs 26 integration tests against H2 with a mocked mail sender — no Postgres
 or SMTP credentials needed, so it works in CI as-is.
 >>>>>>> ec54a96dbcee286cfb2ef9ffbcd8ee2cca08ab35
+>>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 
 ---
 
 ## Deploying anywhere
 
-The backend is a stateless HTTP service, so any container host works. `PORT` and
-`DATABASE_URL` are honoured because every provider injects them.
+The backend is a stateless HTTP service, so any container host works. Set `DATABASE_URL`,
+`JWT_SECRET`, `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `APP_URL`, and
+`CORS_ALLOWED_ORIGINS` in the deployment environment. SMTP settings are only needed when
+Brevo's API key is not configured.
 
 **Docker (works on Render, Railway, Fly.io, and any VPS):**
 
@@ -282,23 +309,25 @@ check at it.
 | --- | --- |
 | Build | Dockerfile in `backend/` (or root directory = `backend`) |
 | Health check path | `/actuator/health` |
-| Database | Add the provider's Postgres — `DATABASE_URL` appears automatically |
-| Frontend | Static build, or Vercel/Netlify with `VITE_API_BASE_URL` |
+| Database | Set `DATABASE_URL` to the provider's PostgreSQL connection URL |
+| Frontend | Vercel with `VITE_API_BASE_URL` set to the Render API origin plus `/api` |
+
+Set `SPRING_PROFILES_ACTIVE=prod` to enable schema initialization from `schema.sql` and
+Hibernate schema validation.
 
 **Also configured for you, so no platform-specific setup is needed:**
 
 - `server.port=${PORT:8080}` and `server.forward-headers-strategy=framework`, so the app
   binds correctly behind a proxy and `getRemoteAddr()` is the real client.
-- `DATABASE_URL` / `JDBC_DATABASE_URL` / `POSTGRES_URL` are parsed automatically, so the
-  three-platform Postgres convention works without code changes.
+- Actuator exposes only `/actuator/health`, permitted without authentication.
 - Cloudinary is optional — the bean only registers when `CLOUDINARY_URL` is non-empty, so a
   deploy with no image uploads still boots. Configure it to enable avatar uploads.
 
 **Before going live:**
 
 1. Set a real `JWT_SECRET`. Do not deploy with a guess.
-2. Set `CORS_ALLOWED_ORIGINS` to your actual frontend origin. Never leave it `*`.
-3. Set `APP_URL` so the email links point at production.
+2. Set `APP_CORS_ORIGINS` to your actual frontend origin(s). Wildcard origins are not used.
+3. Set `APP_FRONTEND_URL` to your deployed frontend origin.
 4. Run the app over HTTPS — the platform terminates TLS and the forwarded-headers setting
    handles the redirect.
 
@@ -356,6 +385,14 @@ tokens exist to protect, so disabling the check is correct here rather than a sh
 =======
   becomes a session-theft bug. It is isolated in `frontend/src/services/tokenStore.js`, so
   moving to httpOnly cookies is a change to one file.
+<<<<<<< HEAD
+- **Production schema changes are explicit.** The `prod` profile applies `schema.sql` and
+  validates the entity mappings rather than altering the database automatically.
+- **Rate limits are in-memory and per-instance.** Multiple replicas have independent
+  counters; use a shared store if deployment needs globally coordinated limits.
+- **There is no password reset yet.** Same shape as the login OTP: request a
+  `PASSWORD_RESET` purpose, verify the code, then set the new password.
+=======
 - **`spring.jpa.hibernate.ddl-auto=update`** is fine for a prototype but has no migration
   history and no rollback. Adopt Flyway before the schema stops changing daily. One sharp
   edge already bit us: Hibernate emits a `check (purpose in (...))` constraint for the
@@ -370,3 +407,4 @@ tokens exist to protect, so disabling the check is correct here rather than a sh
   issued before the reset stays valid until it expires. Revoking them needs the same `jti`
   denylist as logout. The reset does, however, retire every outstanding OTP so a previously
   emailed code cannot be replayed.
+>>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312

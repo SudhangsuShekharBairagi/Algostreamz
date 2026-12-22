@@ -10,6 +10,7 @@ import com.dsaviz.dto.ResendOtpRequest;
 import com.dsaviz.dto.UserResponse;
 import com.dsaviz.dto.VerifyEmailRequest;
 import com.dsaviz.security.AuthPrincipal;
+import com.dsaviz.service.AuthRateLimitService;
 import com.dsaviz.service.AuthService;
 import com.dsaviz.util.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.net.URI;
 
 /**
- * Email + password accounts, gated by a one-time code sent over SMTP.
+ * Email + password accounts, gated by a one-time code sent through Brevo.
  *
  * Contract documented in {@code docs/auth-api.md}. All responses share one error shape:
  * {@code {timestamp, status, error, message, path, fieldErrors}}.
@@ -44,14 +45,17 @@ public class AuthController {
             "If that address has an account, a reset code is on its way.";
 
     private final AuthService authService;
+    private final AuthRateLimitService rateLimitService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, AuthRateLimitService rateLimitService) {
         this.authService = authService;
+        this.rateLimitService = rateLimitService;
     }
 
     @PostMapping("/register")
     public ResponseEntity<MessageResponse> register(@Valid @RequestBody RegisterRequest request,
                                                      HttpServletRequest servletRequest) {
+        rateLimitService.check("register", ClientIpResolver.resolve(servletRequest), request.email());
         authService.register(request, ClientIpResolver.resolve(servletRequest));
         return ResponseEntity
                 .created(URI.create("/api/auth/me"))
@@ -59,31 +63,39 @@ public class AuthController {
     }
 
     @PostMapping("/verify-email")
-    public ResponseEntity<AuthResponse> verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+    public ResponseEntity<AuthResponse> verifyEmail(@Valid @RequestBody VerifyEmailRequest request,
+                                                    HttpServletRequest servletRequest) {
+        rateLimitService.check("verify-email", ClientIpResolver.resolve(servletRequest), request.email());
         return ResponseEntity.ok(authService.verifyEmail(request));
     }
 
     @PostMapping("/resend-verification")
     public ResponseEntity<MessageResponse> resendVerification(@Valid @RequestBody ResendOtpRequest request,
                                                               HttpServletRequest servletRequest) {
+        rateLimitService.check("resend-verification", ClientIpResolver.resolve(servletRequest), request.email());
         authService.resendVerificationEmail(request.email(), ClientIpResolver.resolve(servletRequest));
         return ResponseEntity.accepted().body(new MessageResponse(GENERIC_EMAIL_SENT));
     }
 
     @PostMapping("/login")
-    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request,
+                                              HttpServletRequest servletRequest) {
+        rateLimitService.check("login", ClientIpResolver.resolve(servletRequest), request.email());
         return ResponseEntity.ok(authService.login(request));
     }
 
     @PostMapping("/otp/request")
     public ResponseEntity<MessageResponse> requestLoginOtp(@Valid @RequestBody ResendOtpRequest request,
                                                            HttpServletRequest servletRequest) {
+        rateLimitService.check("otp-request", ClientIpResolver.resolve(servletRequest), request.email());
         authService.requestLoginOtp(request.email(), ClientIpResolver.resolve(servletRequest));
         return ResponseEntity.accepted().body(new MessageResponse(GENERIC_EMAIL_SENT));
     }
 
     @PostMapping("/otp/verify")
-    public ResponseEntity<AuthResponse> verifyLoginOtp(@Valid @RequestBody VerifyEmailRequest request) {
+    public ResponseEntity<AuthResponse> verifyLoginOtp(@Valid @RequestBody VerifyEmailRequest request,
+                                                       HttpServletRequest servletRequest) {
+        rateLimitService.check("otp-verify", ClientIpResolver.resolve(servletRequest), request.email());
         return ResponseEntity.ok(authService.verifyLoginOtp(request));
     }
 

@@ -2,13 +2,17 @@ package com.dsaviz;
 
 import com.dsaviz.dto.ChangePasswordRequest;
 import com.dsaviz.entity.User;
+import com.dsaviz.entity.Role;
+import com.dsaviz.entity.OtpPurpose;
 import com.dsaviz.repository.UserRepository;
+<<<<<<< HEAD
+import com.dsaviz.service.EmailService;
+=======
 import com.dsaviz.security.JwtService;
+>>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import jakarta.mail.Session;
-import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -17,22 +21,23 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+<<<<<<< HEAD
+=======
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
+>>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import java.util.List;
-import java.util.Properties;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -43,7 +48,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class AuthFlowTests {
 
-    private static final Pattern CODE = Pattern.compile("(?<!\\d)(\\d{6})(?!\\d)");
     private static final String PASSWORD = "correct-horse-battery";
 
     @Autowired
@@ -62,15 +66,11 @@ class AuthFlowTests {
     private PasswordEncoder passwordEncoder;
 
     @MockBean
-    private JavaMailSender mailSender;
+    private EmailService emailService;
 
     @BeforeEach
     void reset() {
         userRepository.deleteAll();
-        // Hand back real MimeMessages so the send path is genuinely exercised, while
-        // keeping the SMTP conversation in-process.
-        when(mailSender.createMimeMessage())
-                .thenAnswer(invocation -> new MimeMessage(Session.getInstance(new Properties())));
     }
 
     @Test
@@ -107,6 +107,8 @@ class AuthFlowTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.user.emailVerified").value(true))
+                .andExpect(jsonPath("$.user.role").value("USER"))
+                .andExpect(jsonPath("$.user.authProvider").value("LOCAL"))
                 .andReturn();
 
         String token = body(verified).get("token").asText();
@@ -123,6 +125,21 @@ class AuthFlowTests {
         mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("ada@example.com"));
+
+        User user = userRepository.findByEmailIgnoreCase("ada@example.com").orElseThrow();
+        mockMvc.perform(get("/api/admin/ping").header("Authorization", "Bearer " + token))
+                .andExpect(status().isForbidden());
+        user.setRole(Role.ADMIN);
+        userRepository.save(user);
+        mockMvc.perform(get("/api/admin/ping").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("pong"));
+
+        user.setEnabled(false);
+        userRepository.save(user);
+
+        mockMvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -199,12 +216,19 @@ class AuthFlowTests {
     @Test
     void duplicateRegistrationConflicts() throws Exception {
         register("alan@example.com", PASSWORD);
+        String code = capturedCode();
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("""
+                                {"email":"alan@example.com","code":"%s"}""".formatted(code))))
+                .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json("""
                                 {"email":"alan@example.com","password":"another-password"}""")))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Registration could not be completed."));
     }
 
     @Test
@@ -212,12 +236,15 @@ class AuthFlowTests {
         register("edsger@example.com", PASSWORD);
 
         // Registration already consumed the cooldown window, so an immediate "resend" -
-        // the click someone makes when the first email looks lost - is already refused.
+        // the click someone makes when the first email looks lost - still has the same
+        // public response as a resend for an address with no account.
         mockMvc.perform(post("/api/auth/resend-verification")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json("""
                                 {"email":"edsger@example.com"}""")))
-                .andExpect(status().isTooManyRequests());
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.message").value(
+                        "If that address needs a code, one is on its way."));
     }
 
     @Test
@@ -228,7 +255,8 @@ class AuthFlowTests {
                                 {"email":"ghost@example.com"}""")))
                 .andExpect(status().isAccepted());
 
-        verify(mailSender, never()).send(any(MimeMessage.class));
+        verify(emailService, never()).sendOtpEmail(
+                anyString(), anyString(), anyInt(), any(OtpPurpose.class));
     }
 
     @Test
@@ -250,6 +278,22 @@ class AuthFlowTests {
 
         String loginCode = capturedCode();
         assertThat(loginCode).isNotEqualTo(verifyCode);
+        assertThat(capturedPurpose()).isEqualTo(OtpPurpose.LOGIN);
+
+        mockMvc.perform(post("/api/auth/otp/request")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("""
+                                {"email":"barbara@example.com"}""")))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.message").value(
+                        "If that address needs a code, one is on its way."));
+        assertThat(capturedCode()).isEqualTo(loginCode);
+
+        mockMvc.perform(post("/api/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("""
+                                {"email":"barbara@example.com","code":"%s"}""".formatted(loginCode))))
+                .andExpect(status().isBadRequest());
 
         mockMvc.perform(post("/api/auth/otp/verify")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -275,6 +319,13 @@ class AuthFlowTests {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fieldErrors.email").exists())
                 .andExpect(jsonPath("$.fieldErrors.password").exists());
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json("""
+                                {"email":"ada@example.com","password":"short"}""")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.password").exists());
     }
 
     private Account createVerifiedAccount(String email, String password) {
@@ -294,19 +345,20 @@ class AuthFlowTests {
                 .andExpect(status().isCreated());
     }
 
-    /**
-     * Reads the code out of the most recent message handed to the fake sender, so the real
-     * generation and rendering path runs rather than a stubbed value.
-     */
-    private String capturedCode() throws Exception {
-        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
-        verify(mailSender, atLeastOnce()).send(captor.capture());
-        List<MimeMessage> sent = captor.getAllValues();
-        String body = String.valueOf(sent.get(sent.size() - 1).getContent());
+    private String capturedCode() {
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(emailService, atLeastOnce()).sendOtpEmail(
+                anyString(), captor.capture(), anyInt(), any(OtpPurpose.class));
+        List<String> codes = captor.getAllValues();
+        return codes.get(codes.size() - 1);
+    }
 
-        Matcher matcher = CODE.matcher(body);
-        assertThat(matcher.find()).as("no 6-digit code found in email body: %s", body).isTrue();
-        return matcher.group(1);
+    private OtpPurpose capturedPurpose() {
+        ArgumentCaptor<OtpPurpose> captor = ArgumentCaptor.forClass(OtpPurpose.class);
+        verify(emailService, atLeastOnce()).sendOtpEmail(
+                anyString(), anyString(), anyInt(), captor.capture());
+        List<OtpPurpose> purposes = captor.getAllValues();
+        return purposes.get(purposes.size() - 1);
     }
 
     /** JSON ignores whitespace, so text blocks can be passed through as-is. */

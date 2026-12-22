@@ -46,14 +46,15 @@ Run the frontend test suite and production build with `npm test -- --run` and
 
 ```bash
 cd backend
-cp .env.example .env      # then fill it in
+copy src\main\resources\application-example.properties src\main\resources\application.properties
 ./mvnw spring-boot:run
 ```
 
-A Maven wrapper is included, so no local Maven install is needed. Copy
-`backend/.env.example` to `backend/.env` and set at minimum the database, SMTP, and
-`JWT_SECRET` values — see **[docs/auth-api.md](docs/auth-api.md)** for the full walkthrough,
-including Brevo setup and deployment.
+A Maven wrapper is included, so no local Maven install is needed. Set the required
+environment variables in your shell or IDE run configuration. For Docker Compose, copy
+`backend/.env.example` to the repository root as `.env`. See
+**[docs/auth-api.md](docs/auth-api.md)** for the full walkthrough, including Brevo setup
+and deployment.
 
 ### Database migrations
 
@@ -102,9 +103,11 @@ on the static frontend host, since backend headers only protect responses served
 
 ## Deployment
 
-`backend/Dockerfile` builds a stateless image that honours `PORT` and `DATABASE_URL`, so it
+`backend/Dockerfile` builds a stateless image that honours `PORT`, so it
 runs unchanged on Render, Railway, Fly.io or a plain VM. Health check:
 `GET /actuator/health`.
+For local PostgreSQL + backend development, copy `backend/.env.example` to the repository
+root as `.env` and run `docker compose up --build`.
 
 ## Team
 
@@ -114,5 +117,3 @@ runs unchanged on Render, Railway, Fly.io or a plain VM. Health check:
 | Data structure visualizers         |                             |
 | Backend (auth, progress API)       |                             |
 | Cloudinary / email / deployment    |                             |
-
-

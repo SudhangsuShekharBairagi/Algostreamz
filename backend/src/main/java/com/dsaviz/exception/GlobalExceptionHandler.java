@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -31,9 +32,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> handleApi(ApiException ex, HttpServletRequest request) {
         if (ex.getStatus().is5xxServerError()) {
-            log.error("{} {} failed", request.getMethod(), request.getRequestURI(), ex);
+            if (ex instanceof MailDeliveryException) {
+                log.error("{} {} failed while delivering transactional email",
+                        request.getMethod(), request.getRequestURI());
+            } else {
+                log.error("{} {} failed", request.getMethod(), request.getRequestURI(), ex);
+            }
         }
-        return build(ex.getStatus(), ex.getMessage(), request, null);
+        ResponseEntity<ApiError> response = build(ex.getStatus(), ex.getMessage(), request, null);
+        if (ex instanceof TooManyRequestsException rateLimitException) {
+            return ResponseEntity.status(ex.getStatus())
+                    .header("Retry-After", String.valueOf(rateLimitException.getRetryAfterSeconds()))
+                    .body(response.getBody());
+        }
+        return response;
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -71,6 +83,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DisabledException.class)
     public ResponseEntity<ApiError> handleDisabled(DisabledException ex, HttpServletRequest request) {
         return build(HttpStatus.FORBIDDEN, "Account is disabled", request, null);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiError> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        return build(HttpStatus.FORBIDDEN, "Access denied", request, null);
     }
 
     @ExceptionHandler(AuthenticationException.class)

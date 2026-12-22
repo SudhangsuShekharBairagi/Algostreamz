@@ -3,22 +3,27 @@ package com.dsaviz.service;
 import com.dsaviz.config.OtpProperties;
 import com.dsaviz.entity.OtpCode;
 import com.dsaviz.entity.OtpPurpose;
-import com.dsaviz.exception.BadRequestException;
+import com.dsaviz.exception.InvalidOtpException;
+import com.dsaviz.exception.OtpExpiredException;
 import com.dsaviz.exception.TooManyRequestsException;
+import com.dsaviz.exception.TooManyAttemptsException;
 import com.dsaviz.repository.OtpCodeRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 @Service
 public class OtpCodeService {
@@ -39,10 +44,17 @@ public class OtpCodeService {
 
     public OtpCodeService(OtpCodeRepository otpCodeRepository,
                           EmailService emailService,
-                          OtpProperties properties) {
+                          OtpProperties properties,
+                          @Value("${jwt.secret}") String jwtSecret) {
         this.otpCodeRepository = otpCodeRepository;
         this.emailService = emailService;
         this.properties = properties;
+        if (properties.getPepper() == null || properties.getPepper().isBlank()) {
+            properties.setPepper(jwtSecret);
+        }
+        if (properties.getPepper().getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("OTP_PEPPER must be at least 32 bytes.");
+        }
     }
 
     /**
@@ -86,17 +98,17 @@ public class OtpCodeService {
      * counter even though we throw. Without it the transaction would roll back and the
      * code would stay brute-forceable.
      */
-    @Transactional(noRollbackFor = BadRequestException.class)
+    @Transactional(noRollbackFor = InvalidOtpException.class)
     public void verify(String email, OtpPurpose purpose, String plaintext) {
         String normalised = email.trim().toLowerCase();
         OtpCode code = otpCodeRepository
                 .findFirstByEmailIgnoreCaseAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(normalised, purpose)
-                .orElseThrow(() -> new BadRequestException(
+                .orElseThrow(() -> new InvalidOtpException(
                         "No active code for this email. Request a new one."));
 
         if (code.isExpired()) {
             burn(code);
-            throw new BadRequestException("That code has expired. Request a new one.");
+            throw new OtpExpiredException();
         }
 
         if (!matches(plaintext, code.getCodeHash())) {
@@ -104,9 +116,9 @@ public class OtpCodeService {
             code.setAttempts(attempts);
             if (attempts >= code.getMaxAttempts()) {
                 burn(code);
-                throw new BadRequestException("That code is not valid. Too many attempts - request a new code.");
+                throw new TooManyAttemptsException();
             }
-            throw new BadRequestException(
+            throw new InvalidOtpException(
                     "That code is not valid. " + (code.getMaxAttempts() - attempts) + " attempt(s) remaining.");
         }
 
@@ -156,7 +168,7 @@ public class OtpCodeService {
     @Scheduled(fixedDelayString = "${app.otp.cleanup-interval-ms:900000}")
     @Transactional
     public void purgeExpired() {
-        int removed = otpCodeRepository.deleteExpired(Instant.now().minus(Duration.ofHours(1)));
+        int removed = otpCodeRepository.deleteExpired(Instant.now());
         if (removed > 0) {
             log.info("Purged {} expired OTP rows", removed);
         }
@@ -175,17 +187,21 @@ public class OtpCodeService {
         if (plaintext == null) {
             return false;
         }
-        byte[] expected = expectedHash.getBytes(StandardCharsets.UTF_8);
-        return MessageDigest.isEqual(expected, hash(plaintext).getBytes(StandardCharsets.UTF_8));
+        return MessageDigest.isEqual(HexFormat.of().parseHex(expectedHash), hmac(plaintext));
     }
 
     private String hash(String plaintext) {
+        return HexFormat.of().formatHex(hmac(plaintext));
+    }
+
+    private byte[] hmac(String plaintext) {
         try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return HexFormat.of().formatHex(
-                    digest.digest((properties.getPepper() + ":" + plaintext).getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 is required but unavailable", ex);
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(
+                    properties.getPepper().getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return mac.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
+        } catch (GeneralSecurityException ex) {
+            throw new IllegalStateException("HmacSHA256 is required but unavailable.", ex);
         }
     }
 }

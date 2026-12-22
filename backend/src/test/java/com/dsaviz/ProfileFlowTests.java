@@ -13,10 +13,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+<<<<<<< HEAD
+=======
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mock.web.MockMultipartFile;
+>>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -56,9 +58,6 @@ class ProfileFlowTests {
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @MockBean
-    private JavaMailSender mailSender;
 
     @BeforeEach
     void reset() {

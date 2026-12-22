@@ -1,31 +1,33 @@
 package com.dsaviz;
 
+import com.dsaviz.config.OtpProperties;
 import com.dsaviz.entity.OtpCode;
+import com.dsaviz.entity.OtpPurpose;
 import com.dsaviz.repository.OtpCodeRepository;
-import jakarta.mail.Session;
-import jakarta.mail.internet.MimeMessage;
-import org.junit.jupiter.api.BeforeEach;
+import com.dsaviz.service.EmailService;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import java.util.List;
-import java.util.Properties;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -42,22 +44,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 class OtpSupersedeTests {
 
-    private static final Pattern CODE = Pattern.compile("(?<!\\d)(\\d{6})(?!\\d)");
-
     @Autowired
     private MockMvc mockMvc;
 
     @Autowired
     private OtpCodeRepository otpCodeRepository;
 
-    @MockBean
-    private JavaMailSender mailSender;
+    @Autowired
+    private OtpProperties otpProperties;
 
-    @BeforeEach
-    void reset() {
-        when(mailSender.createMimeMessage())
-                .thenAnswer(invocation -> new MimeMessage(Session.getInstance(new Properties())));
-    }
+    @MockBean
+    private EmailService emailService;
 
     @Test
     void issuingANewCodeRetiresThePrevious() throws Exception {
@@ -133,16 +130,17 @@ class OtpSupersedeTests {
 
         assertThat(stored.getCodeHash()).isNotEqualTo(emailed).doesNotContain(emailed);
         assertThat(stored.getCodeHash()).matches("[0-9a-f]{64}");
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(otpProperties.getPepper().getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        assertThat(stored.getCodeHash()).isEqualTo(
+                HexFormat.of().formatHex(mac.doFinal(emailed.getBytes(StandardCharsets.UTF_8))));
     }
 
-    private String codeFromLastEmail() throws Exception {
-        ArgumentCaptor<MimeMessage> captor = ArgumentCaptor.forClass(MimeMessage.class);
-        verify(mailSender, atLeastOnce()).send(captor.capture());
-        List<MimeMessage> sent = captor.getAllValues();
-        String body = String.valueOf(sent.get(sent.size() - 1).getContent());
-
-        Matcher matcher = CODE.matcher(body);
-        assertThat(matcher.find()).as("no 6-digit code in: %s", body).isTrue();
-        return matcher.group(1);
+    private String codeFromLastEmail() {
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(emailService, atLeastOnce()).sendOtpEmail(
+                anyString(), captor.capture(), anyInt(), any(OtpPurpose.class));
+        var codes = captor.getAllValues();
+        return codes.get(codes.size() - 1);
     }
 }

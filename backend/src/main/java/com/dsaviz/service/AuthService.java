@@ -9,8 +9,9 @@ import com.dsaviz.dto.VerifyEmailRequest;
 import com.dsaviz.entity.OtpPurpose;
 import com.dsaviz.entity.User;
 import com.dsaviz.exception.BadRequestException;
-import com.dsaviz.exception.ConflictException;
+import com.dsaviz.exception.EmailAlreadyExistsException;
 import com.dsaviz.exception.ForbiddenException;
+import com.dsaviz.exception.TooManyRequestsException;
 import com.dsaviz.exception.UnauthorizedException;
 import com.dsaviz.repository.UserRepository;
 import com.dsaviz.security.AuthPrincipal;
@@ -68,7 +69,7 @@ public class AuthService {
     public void register(RegisterRequest request, String clientIp) {
         String email = normalise(request.email());
         if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw new ConflictException("An account with this email already exists. Try signing in.");
+            throw new EmailAlreadyExistsException();
         }
 
         User user = new User();
@@ -126,7 +127,7 @@ public class AuthService {
                 .filter(User::isEmailVerified)
                 .filter(User::isEnabled)
                 .ifPresentOrElse(
-                        user -> otpCodeService.issueAndSend(user.getEmail(), OtpPurpose.LOGIN, clientIp),
+                        user -> issueLoginCode(user.getEmail(), clientIp),
                         () -> log.debug("Sign-in code requested for an address with no usable account"));
     }
 
@@ -192,8 +193,7 @@ public class AuthService {
         String email = normalise(rawEmail);
         userRepository.findByEmailIgnoreCase(email)
                 .filter(user -> !user.isEmailVerified())
-                .ifPresent(user -> otpCodeService.issueAndSend(
-                        user.getEmail(), OtpPurpose.EMAIL_VERIFICATION, clientIp));
+                .ifPresent(user -> issueVerificationCode(user.getEmail(), clientIp));
     }
 
     /** Re-reads the user so a stale token cannot outlive a disabled account. */
@@ -220,6 +220,22 @@ public class AuthService {
     private AuthResponse sessionFor(User user) {
         String token = jwtService.issue(user);
         return AuthResponse.bearer(token, jwtService.getExpirationMs(), UserResponse.from(user));
+    }
+
+    private void issueLoginCode(String email, String clientIp) {
+        try {
+            otpCodeService.issueAndSend(email, OtpPurpose.LOGIN, clientIp);
+        } catch (TooManyRequestsException ex) {
+            log.debug("Sign-in code request suppressed by delivery limits");
+        }
+    }
+
+    private void issueVerificationCode(String email, String clientIp) {
+        try {
+            otpCodeService.issueAndSend(email, OtpPurpose.EMAIL_VERIFICATION, clientIp);
+        } catch (TooManyRequestsException ex) {
+            log.debug("Verification code request suppressed by delivery limits");
+        }
     }
 
     private static String normalise(String email) {

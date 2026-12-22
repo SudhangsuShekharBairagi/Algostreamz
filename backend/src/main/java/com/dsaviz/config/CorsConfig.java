@@ -8,10 +8,10 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.util.Arrays;
+import java.util.List;
 
 /**
- * Browser CORS rules, driven entirely by {@code CORS_ALLOWED_ORIGINS}.
+ * Browser CORS rules, driven entirely by {@code APP_CORS_ORIGINS}.
  *
  * Exposed as a {@link CorsConfigurationSource} bean, which Spring Security picks up
  * automatically - so one set of rules governs both preflight and the actual request.
@@ -22,24 +22,19 @@ public class CorsConfig {
     private static final Logger log = LoggerFactory.getLogger(CorsConfig.class);
 
     @Bean
-    public CorsConfigurationSource corsConfigurationSource(CorsProperties properties) {
+    public CorsConfigurationSource corsConfigurationSource(AppProperties properties) {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(properties.getAllowedOrigins());
-        configuration.setAllowedMethods(properties.getAllowedMethods());
-        configuration.setAllowedHeaders(properties.getAllowedHeaders());
-        configuration.setExposedHeaders(properties.getExposedHeaders());
-        configuration.setMaxAge(properties.getMaxAge());
+        List<String> allowedOrigins = properties.getCors().getAllowedOrigins().stream()
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList();
+        configuration.setAllowedOrigins(allowedOrigins);
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        configuration.setAllowCredentials(false);
+        configuration.setMaxAge(3600L);
 
-        if (properties.getAllowedOrigins().contains("*")) {
-            // The CORS spec forbids "*" together with credentials; Spring rejects that pair.
-            log.warn("CORS_ALLOWED_ORIGINS is \"*\". Credentials are disabled - set the real "
-                    + "frontend origin before going to production.");
-            configuration.setAllowCredentials(false);
-        } else {
-            configuration.setAllowCredentials(properties.isAllowCredentials());
-        }
-
-        log.info("CORS allowed origins: {}", Arrays.toString(properties.getAllowedOrigins().toArray()));
+        log.info("CORS allowed origins: {}", allowedOrigins);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", configuration);

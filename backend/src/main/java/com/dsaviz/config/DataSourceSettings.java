@@ -87,7 +87,7 @@ public class DataSourceSettings {
             String scheme = uri.getScheme() == null ? "postgresql" : uri.getScheme();
             String host = uri.getHost();
             if (host == null) {
-                throw new IllegalStateException("Could not parse host out of DATABASE_URL: " + url);
+                throw new IllegalStateException("Could not parse host out of DATABASE_URL.");
             }
             int port = uri.getPort() > 0 ? uri.getPort() : 5432;
             String database = uri.getPath() == null || uri.getPath().isBlank()
@@ -108,7 +108,7 @@ public class DataSourceSettings {
             String jdbcUrl = "jdbc:postgresql://" + host + ":" + port + "/" + database;
             return new Credentials(jdbcUrl, user, password);
         } catch (URISyntaxException ex) {
-            throw new IllegalStateException("DATABASE_URL is not a valid URL: " + url, ex);
+            throw new IllegalStateException("DATABASE_URL is not a valid URL.");
         }
     }
 

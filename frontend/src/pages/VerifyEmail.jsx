@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import Alert from '../components/common/Alert'
 import { useAuth } from '../context/AuthContext'
 import { errorMessage } from '../services/api'
@@ -10,9 +10,11 @@ const RESEND_COOLDOWN_SECONDS = 60
 export default function VerifyEmail() {
   const location = useLocation()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { verifyEmail, verifyLoginOtp, resendVerification, requestLoginOtp } = useAuth()
 
-  const { email = '', intent = 'verify', notice } = location.state ?? {}
+  const { intent = 'verify', notice } = location.state ?? {}
+  const email = location.state?.email || searchParams.get('email') || ''
 
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
@@ -21,7 +23,7 @@ export default function VerifyEmail() {
   const [cooldown, setCooldown] = useState(0)
 
   useEffect(() => {
-    if (!email) navigate(ROUTES.LOGIN, { replace: true })
+    if (!email) navigate(ROUTES.LOGIN, { replace: true, state: { mode: 'signup' } })
   }, [email, navigate])
 
   useEffect(() => {
