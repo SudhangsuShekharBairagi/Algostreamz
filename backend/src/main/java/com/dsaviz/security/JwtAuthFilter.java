@@ -1,9 +1,5 @@
 package com.dsaviz.security;
 
-<<<<<<< HEAD
-import com.dsaviz.entity.User;
-=======
->>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 import com.dsaviz.repository.UserRepository;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
@@ -59,22 +55,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             if (userId == null) {
                 return;
             }
-<<<<<<< HEAD
-            userRepository.findById(userId)
-                    .filter(User::isEnabled)
-                    .ifPresent(user -> {
-                        AuthPrincipal principal = new AuthPrincipal(
-                                user.getId(),
-                                user.getEmail(),
-                                user.isEmailVerified()
-                        );
-                        UsernamePasswordAuthenticationToken authentication =
-                                new UsernamePasswordAuthenticationToken(principal, null,
-                                        List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
-                        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                        SecurityContextHolder.getContext().setAuthentication(authentication);
-                    });
-=======
             Object tokenVersionClaim = claims.get("tv");
             if (!(tokenVersionClaim instanceof Number tokenVersion)) {
                 return;
@@ -93,7 +73,6 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     new UsernamePasswordAuthenticationToken(principal, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
             SecurityContextHolder.getContext().setAuthentication(authentication);
->>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
         });
     }
 

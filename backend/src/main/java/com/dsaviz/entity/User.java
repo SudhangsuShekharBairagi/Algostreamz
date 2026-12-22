@@ -43,19 +43,8 @@ public class User {
     @Column(nullable = false)
     private boolean enabled = true;
 
-<<<<<<< HEAD
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16, columnDefinition = "varchar(16) default 'USER'")
-    private Role role = Role.USER;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "auth_provider", nullable = false, length = 16,
-            columnDefinition = "varchar(16) default 'LOCAL'")
-    private AuthProvider authProvider = AuthProvider.LOCAL;
-=======
     @Column(nullable = false)
     private int tokenVersion;
->>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
@@ -156,29 +145,12 @@ public class User {
         this.enabled = enabled;
     }
 
-<<<<<<< HEAD
-    public Role getRole() {
-        return role;
-    }
-
-    public void setRole(Role role) {
-        this.role = role;
-    }
-
-    public AuthProvider getAuthProvider() {
-        return authProvider;
-    }
-
-    public void setAuthProvider(AuthProvider authProvider) {
-        this.authProvider = authProvider;
-=======
     public int getTokenVersion() {
         return tokenVersion;
     }
 
     public void setTokenVersion(int tokenVersion) {
         this.tokenVersion = tokenVersion;
->>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
     }
 
     public Instant getCreatedAt() {

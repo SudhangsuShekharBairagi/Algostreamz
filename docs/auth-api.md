@@ -183,13 +183,10 @@ Configure these environment variables in the runtime environment:
 | `JWT_EXPIRATION_MS` | Token lifetime in milliseconds; defaults to one day |
 | `AUTH_RATE_LIMIT_*` | Optional per-action rolling-window limits; defaults are 60 requests/IP and 10 requests/identifier per minute |
 
-<<<<<<< HEAD
 See `backend/.env.example` for a placeholder-only environment template.
-=======
 Everything else has a working default. See `backend/.env.example` for the full annotated list.
 `CLOUDINARY_URL` is optional and enables profile avatar uploads; without it, uploads return
 `503 Service Unavailable` while the rest of the application remains available.
->>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 
 Mail delivery fails with a clear 502 response and a secret-free server log if the configured
 Brevo or SMTP provider rejects the request. The application properties contain no credential
@@ -237,17 +234,14 @@ copy src\main\resources\application-example.properties src\main\resources\applic
 ./mvnw spring-boot:run        # Windows: .\mvnw.cmd spring-boot:run
 ```
 
-<<<<<<< HEAD
 `application.properties` is ignored and should be created from the tracked example.
 Set the environment variables in your shell or IDE run configuration; Spring does not load
 `.env` files automatically. For PostgreSQL + backend in Docker, copy
 `backend/.env.example` to the repository root as `.env`, replace the placeholders, then
 run `docker compose up --build`.
-=======
 The backend imports an optional `.env` from its working directory using Spring's config
 import. Run the wrapper from `backend/` for it to load `backend/.env`; when launching from
 an IDE or another directory, export the variables or configure them in the run profile.
->>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 
 ```bash
 # frontend, in a second terminal
@@ -270,18 +264,12 @@ curl -X POST http://localhost:8080/api/auth/verify-email \
   -d '{"email":"you@example.com","code":"123456"}'
 ```
 
-<<<<<<< HEAD
 `./mvnw test` runs integration tests against H2 with a mocked `EmailService` — no Postgres
 or Brevo credentials are needed.
-=======
-<<<<<<< HEAD
 `./mvnw test` runs the integration suite against H2 with external services mocked — no
 Postgres or SMTP credentials are needed, so it works in CI as-is.
-=======
 `./mvnw test` runs 26 integration tests against H2 with a mocked mail sender — no Postgres
 or SMTP credentials needed, so it works in CI as-is.
->>>>>>> ec54a96dbcee286cfb2ef9ffbcd8ee2cca08ab35
->>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 
 ---
 
@@ -375,24 +363,20 @@ tokens exist to protect, so disabling the check is correct here rather than a sh
   Every authenticated request reads the user's token version from the database, so auth
   depends on database availability.
 - **The token is in `localStorage`**, which any script on the page can read — an XSS bug
-<<<<<<< HEAD
   becomes a session-theft bug. The CSP and avoidance of unsafe HTML insertion reduce risk
   but do not make script injection harmless. The token handling is isolated in
   `frontend/src/services/tokenStore.js`.
 - **Migrations are forward-only.** Flyway applies versioned schema changes, while Hibernate
   validates the resulting schema. Back up production data and test migrations before
   deployment; an applied migration should be followed by a new migration, not edited.
-=======
   becomes a session-theft bug. It is isolated in `frontend/src/services/tokenStore.js`, so
   moving to httpOnly cookies is a change to one file.
-<<<<<<< HEAD
 - **Production schema changes are explicit.** The `prod` profile applies `schema.sql` and
   validates the entity mappings rather than altering the database automatically.
 - **Rate limits are in-memory and per-instance.** Multiple replicas have independent
   counters; use a shared store if deployment needs globally coordinated limits.
 - **There is no password reset yet.** Same shape as the login OTP: request a
   `PASSWORD_RESET` purpose, verify the code, then set the new password.
-=======
 - **`spring.jpa.hibernate.ddl-auto=update`** is fine for a prototype but has no migration
   history and no rollback. Adopt Flyway before the schema stops changing daily. One sharp
   edge already bit us: Hibernate emits a `check (purpose in (...))` constraint for the
@@ -400,11 +384,9 @@ tokens exist to protect, so disabling the check is correct here rather than a sh
   made inserts fail with a misleading `409 That record already exists`.
   `OtpPurposeConstraintMigration` rebuilds that constraint from the current enum on every
   boot; a real migration tool should take this over.
->>>>>>> ec54a96dbcee286cfb2ef9ffbcd8ee2cca08ab35
 - **Rate limits are per-instance.** They are read from Postgres, so they hold across
   instances, but they are advisory rather than a hard distributed limit.
 - **A password reset does not revoke existing sessions.** Tokens are stateless, so any JWT
   issued before the reset stays valid until it expires. Revoking them needs the same `jti`
   denylist as logout. The reset does, however, retire every outstanding OTP so a previously
   emailed code cannot be replayed.
->>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312

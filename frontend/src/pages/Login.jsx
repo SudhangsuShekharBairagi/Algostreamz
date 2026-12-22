@@ -1,9 +1,5 @@
 import { useState } from 'react'
-<<<<<<< HEAD
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-=======
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
->>>>>>> 7601b8a78aa732990d9f9aec16e6dea2d2b15312
 import Alert from '../components/common/Alert'
 import Field from '../components/common/Field'
 import { useAuth } from '../context/AuthContext'
@@ -17,8 +13,7 @@ const MODES = {
 }
 
 export default function Login() {
-  const location = useLocation()
-  const [mode, setMode] = useState(location.state?.mode === 'signup' ? 'signup' : 'signin')
+  const [mode, setMode] = useState('signin')
   const [form, setForm] = useState({ email: '', password: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
