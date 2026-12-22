@@ -30,8 +30,9 @@ USER app
 
 EXPOSE 8080
 
+
 HEALTHCHECK --interval=30s --timeout=5s --start-period=40s --retries=3 \
-    CMD-SHELL curl --fail --silent \
+    CMD curl --fail --silent \
     "http://127.0.0.1:${PORT:-8080}/actuator/health" || exit 1
 
 ENTRYPOINT ["sh", "-c", "exec java -XX:MaxRAMPercentage=75 -jar /app/app.jar --server.port=${PORT:-8080} --server.address=0.0.0.0"]
