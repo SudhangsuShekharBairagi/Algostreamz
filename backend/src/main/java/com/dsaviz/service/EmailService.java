@@ -7,47 +7,117 @@ import jakarta.annotation.PostConstruct;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.env.Environment;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
- * Sends transactional mail over plain SMTP.
- *
- * Deliberately knows nothing about Brevo (or Gmail, or SES): the relay host, port,
- * credentials and TLS mode all arrive as environment variables. Pointing this app at a
- * different provider is a config change, never a code change.
+ * Sends transactional mail through Brevo's HTTPS API when configured, otherwise SMTP.
  */
 @Service
 public class EmailService {
 
     private static final Logger log = LoggerFactory.getLogger(EmailService.class);
     private static final String UTF_8 = "UTF-8";
+    private static final String DELIVERY_ERROR = "Email delivery failed. Please try again later.";
+    private static final Pattern EMAIL_ADDRESS =
+            Pattern.compile("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", Pattern.CASE_INSENSITIVE);
 
-    private final JavaMailSender mailSender;
+    private final RestClient brevoRestClient;
+    private final ObjectProvider<JavaMailSender> mailSenders;
     private final MailProperties properties;
+    private final Environment environment;
 
-    public EmailService(JavaMailSender mailSender, MailProperties properties) {
-        this.mailSender = mailSender;
+    public EmailService(
+            RestClient brevoRestClient,
+            ObjectProvider<JavaMailSender> mailSenders,
+            MailProperties properties,
+            Environment environment) {
+        this.brevoRestClient = brevoRestClient;
+        this.mailSenders = mailSenders;
         this.properties = properties;
+        this.environment = environment;
     }
 
     @PostConstruct
-    void validateConfiguration() {
-        if (!StringUtils.hasText(properties.getFromEmail())) {
-            throw new IllegalStateException(
-                    "MAIL_FROM_EMAIL is not set. It must be an address verified by your mail provider "
-                            + "(Brevo: Settings > Senders & Domains > Email).");
-        }
+    void loadTemplate() {
+        boolean apiKeySet = StringUtils.hasText(environment.getProperty("BREVO_API_KEY"));
+        boolean senderEmailSet = StringUtils.hasText(environment.getProperty("MAIL_FROM_EMAIL"))
+                || StringUtils.hasText(environment.getProperty("BREVO_SENDER_EMAIL"));
+        log.info("BREVO_API_KEY set={}, MAIL_FROM_EMAIL set={}", apiKeySet, senderEmailSet);
     }
 
     public void sendOtpEmail(String toEmail, String code, int ttlMinutes, OtpPurpose purpose) {
+        if (StringUtils.hasText(properties.getBrevoApiKey())) {
+            sendThroughBrevo(toEmail, code, ttlMinutes, purpose);
+            return;
+        }
+
+        sendThroughSmtp(toEmail, code, ttlMinutes, purpose);
+    }
+
+    private void sendThroughBrevo(String toEmail, String code, int ttlMinutes, OtpPurpose purpose) {
+        Map<String, Object> payload = Map.of(
+                "sender", Map.of("name", properties.getFromName(), "email", properties.getFromEmail()),
+                "to", List.of(Map.of("email", toEmail)),
+                "subject", subjectFor(purpose),
+                "htmlContent", htmlBody(code, ttlMinutes, purpose),
+                "textContent", plainTextBody(code, ttlMinutes, purpose));
+        try {
+            brevoRestClient.post()
+                    .uri("/smtp/email")
+                    .header("api-key", properties.getBrevoApiKey())
+                    .body(payload)
+                    .exchange((request, response) -> {
+                        if (response.getStatusCode().isError()) {
+                            String body = new String(
+                                    response.getBody().readAllBytes(), StandardCharsets.UTF_8);
+                            String safeBody = redactEmails(body)
+                                    .replace(properties.getBrevoApiKey(), "[redacted]");
+                            if (safeBody.length() > 300) {
+                                safeBody = safeBody.substring(0, 300);
+                            }
+                            log.error("Brevo API request failed (status={}, responseBody={})",
+                                    response.getStatusCode().value(), safeBody);
+                            throw new MailDeliveryException(DELIVERY_ERROR, null);
+                        }
+                        return response.getStatusCode();
+                    });
+            log.info("Sent {} OTP to {}", labelFor(purpose), mask(toEmail));
+        } catch (MailDeliveryException ex) {
+            throw ex;
+        } catch (RestClientException ex) {
+            Throwable rootCause = rootCause(ex);
+            String message = redactEmails(rootCause.getMessage() == null ? "" : rootCause.getMessage());
+            String apiKey = properties.getBrevoApiKey();
+            if (StringUtils.hasText(apiKey)) {
+                message = message.replace(apiKey, "[redacted]");
+            }
+            log.error("Brevo API request failed without response (rootCauseClass={}, message={})",
+                    rootCause.getClass().getName(), message);
+            throw new MailDeliveryException(DELIVERY_ERROR, ex);
+        }
+    }
+
+    private void sendThroughSmtp(String toEmail, String code, int ttlMinutes, OtpPurpose purpose) {
+        JavaMailSender mailSender = mailSenders.getIfAvailable();
+        if (mailSender == null) {
+            throw new MailDeliveryException(DELIVERY_ERROR, null);
+        }
         try {
             MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper =
-                    new MimeMessageHelper(message, false, UTF_8);
+            MimeMessageHelper helper = new MimeMessageHelper(message, false, UTF_8);
             helper.setFrom(properties.getFromName() + " <" + properties.getFromEmail() + ">");
             helper.setTo(toEmail);
             helper.setSubject(subjectFor(purpose));
@@ -57,9 +127,21 @@ public class EmailService {
             mailSender.send(message);
             log.info("Sent {} OTP to {}", labelFor(purpose), mask(toEmail));
         } catch (MailException | jakarta.mail.MessagingException ex) {
-            log.error("Failed to send OTP email to {}", mask(toEmail), ex);
-            throw new MailDeliveryException("Could not send the email. Please try again shortly.", ex);
+            log.error("Failed to send OTP email to {}", mask(toEmail));
+            throw new MailDeliveryException(DELIVERY_ERROR, ex);
         }
+    }
+
+    private static Throwable rootCause(Throwable throwable) {
+        Throwable cause = throwable;
+        while (cause.getCause() != null && cause.getCause() != cause) {
+            cause = cause.getCause();
+        }
+        return cause;
+    }
+
+    private static String redactEmails(String value) {
+        return EMAIL_ADDRESS.matcher(value).replaceAll("[redacted email]");
     }
 
     private String subjectFor(OtpPurpose purpose) {

@@ -208,16 +208,20 @@ class AuthFlowTests {
     }
 
     @Test
-    void resendIsRateLimitedByCooldown() throws Exception {
+    void resendIsSuppressedByCooldownWithoutRevealingAccountState() throws Exception {
         register("edsger@example.com", PASSWORD);
 
         // Registration already consumed the cooldown window, so an immediate "resend" -
-        // the click someone makes when the first email looks lost - is already refused.
+        // the click someone makes when the first email looks lost - is silently suppressed.
         mockMvc.perform(post("/api/auth/resend-verification")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json("""
                                 {"email":"edsger@example.com"}""")))
-                .andExpect(status().isTooManyRequests());
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.message")
+                        .value("If that address needs a code, one is on its way."));
+
+        verify(mailSender).send(any(MimeMessage.class));
     }
 
     @Test
