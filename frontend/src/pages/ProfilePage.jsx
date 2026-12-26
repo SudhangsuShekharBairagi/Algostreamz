@@ -12,6 +12,7 @@ import { ROUTES } from "../config/siteLinks";
 import { useAuth } from "../context/AuthContext";
 import profileApi from "../services/profileApi";
 import { errorMessage, fieldErrors } from "../services/api";
+import LearningProgress from "./LearningProgress";
 
 const PROFILE_FIELDS = [
   ["displayName", "Display name"],
@@ -331,7 +332,9 @@ export default function ProfilePage() {
       await signOut();
       navigate(ROUTES.LOGIN, {
         replace: true,
-        state: { notice: "Password changed. Sign in again with your new password." },
+        state: {
+          notice: "Password changed. Sign in again with your new password.",
+        },
       });
     } catch (error) {
       setPasswordErrors(fieldErrors(error) || {});
@@ -623,20 +626,21 @@ export default function ProfilePage() {
           Learning progress
         </h2>
         {progressItems.length ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {progressItems.map(([key, label]) => (
-              <div key={key} className="border border-line bg-surface p-4">
-                <dt className="text-micro font-semibold uppercase text-ink-faint">
-                  {label}
-                </dt>
-                <dd className="mt-2 font-mono text-h2 font-bold text-ink tabular-nums">
-                  {key === "overallMastery"
-                    ? `${progress[key]}%`
-                    : progress[key]}
-                </dd>
-              </div>
-            ))}
-          </div>
+          // <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          //   {progressItems.map(([key, label]) => (
+          //     <div key={key} className="border border-line bg-surface p-4">
+          //       <dt className="text-micro font-semibold uppercase text-ink-faint">
+          //         {label}
+          //       </dt>
+          //       <dd className="mt-2 font-mono text-h2 font-bold text-ink tabular-nums">
+          //         {key === "overallMastery"
+          //           ? `${progress[key]}%`
+          //           : progress[key]}
+          //       </dd>
+          //     </div>
+          //   ))}
+          // </div>
+          <LearningProgress items={progressItems} progress={progress} />
         ) : (
           <p
             className="border-l-2 border-line-strong py-2 pl-3 text-caption text-ink-muted"
@@ -751,9 +755,7 @@ export default function ProfilePage() {
       </section>
 
       {deleteOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <button
             type="button"
             className="absolute inset-0 bg-ink/50"
