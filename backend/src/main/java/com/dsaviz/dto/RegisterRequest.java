@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
+        @Size(max = 80, message = "display name must be at most 80 characters") String displayName,
+
         @NotBlank(message = "email is required")
         @Email(message = "email must be a valid address")
         @Size(max = 320)

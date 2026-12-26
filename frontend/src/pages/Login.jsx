@@ -1,93 +1,136 @@
-import { useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import Alert from '../components/common/Alert'
-import Field from '../components/common/Field'
-import { useAuth } from '../context/AuthContext'
-import { errorMessage, fieldErrors } from '../services/api'
-import { SITE_NAME } from '../config'
-import { ROUTES } from '../config/siteLinks'
+import { useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import Alert from "../components/common/Alert";
+import Field from "../components/common/Field";
+import { useAuth } from "../context/AuthContext";
+import { errorMessage, fieldErrors } from "../services/api";
+import { SITE_NAME } from "../config";
+import { ROUTES } from "../config/siteLinks";
 
 const MODES = {
-  signin: { title: 'Sign in to ' + SITE_NAME, cta: 'Sign in', switchTo: 'signup', switchLabel: 'Need an account? Sign up' },
-  signup: { title: 'Create your account', cta: 'Create account', switchTo: 'signin', switchLabel: 'Already have an account? Sign in' },
-}
+  signin: {
+    title: "Sign in to " + SITE_NAME,
+    cta: "Sign in",
+    switchTo: "signup",
+    switchLabel: "Need an account? Sign up",
+  },
+  signup: {
+    title: "Create your account",
+    cta: "Create account",
+    switchTo: "signin",
+    switchLabel: "Already have an account? Sign in",
+  },
+};
 
 export default function Login() {
-  const [mode, setMode] = useState('signin')
-  const [form, setForm] = useState({ email: '', password: '' })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(null)
-  const [fields, setFields] = useState(null)
-  const { login, register, requestLoginOtp, isAuthenticated, initialising } = useAuth()
-  const location = useLocation()
-  const navigate = useNavigate()
+  const [mode, setMode] = useState("signin");
+  const [form, setForm] = useState({ email: "", password: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [fields, setFields] = useState(null);
+  const { login, register, requestLoginOtp, isAuthenticated, initialising } =
+    useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
 
-  const copy = MODES[mode]
-  const update = (key) => (event) => setForm((prev) => ({ ...prev, [key]: event.target.value }))
+  const copy = MODES[mode];
+  const update = (key) => (event) =>
+    setForm((prev) => ({ ...prev, [key]: event.target.value }));
 
   async function submit(event) {
-    event.preventDefault()
-    setBusy(true)
-    setError(null)
-    setFields(null)
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    setFields(null);
     try {
-      if (mode === 'signup') {
-        const message = await register({ email: form.email, password: form.password })
-        navigate(ROUTES.VERIFY_EMAIL, { state: { email: form.email, notice: message } })
+      if (mode === "signup") {
+        const message = await register({
+          displayName: form.displayName,
+          email: form.email,
+          password: form.password,
+        });
+        navigate(ROUTES.VERIFY_EMAIL, {
+          state: { email: form.email, notice: message },
+        });
       } else {
-        await login({ email: form.email, password: form.password })
-        navigate(location.state?.from?.pathname ?? ROUTES.HOME, { replace: true })
+        await login({ email: form.email, password: form.password });
+        navigate(location.state?.from?.pathname ?? ROUTES.HOME, {
+          replace: true,
+        });
       }
     } catch (err) {
-      setError(errorMessage(err))
-      setFields(fieldErrors(err))
+      setError(errorMessage(err));
+      setFields(fieldErrors(err));
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
   async function sendCodeInstead() {
     if (!form.email) {
-      setError('Enter your email address first.')
-      return
+      setError("Enter your email address first.");
+      return;
     }
-    setBusy(true)
-    setError(null)
+    setBusy(true);
+    setError(null);
     try {
-      const message = await requestLoginOtp(form.email)
-      navigate(ROUTES.VERIFY_EMAIL, { state: { email: form.email, intent: 'login', notice: message } })
+      const message = await requestLoginOtp(form.email);
+      navigate(ROUTES.VERIFY_EMAIL, {
+        state: { email: form.email, intent: "login", notice: message },
+      });
     } catch (err) {
-      setError(errorMessage(err))
+      setError(errorMessage(err));
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
   if (initialising) {
-    return <p className="py-8 text-caption text-ink-muted" role="status">Checking your session…</p>
+    return (
+      <p className="py-8 text-caption text-ink-muted" role="status">
+        Checking your session…
+      </p>
+    );
   }
-  if (isAuthenticated) return <Navigate to={ROUTES.HOME} replace />
+  if (isAuthenticated) return <Navigate to={ROUTES.HOME} replace />;
 
   return (
     <main className="min-h-screen bg-canvas bg-dots text-ink flex items-center justify-center px-4 font-sans">
       <div className="w-full max-w-sm card p-8 space-y-6 shadow-e2">
         <div>
-          <h1 className="text-h2 font-display text-center mb-1.5">{copy.title}</h1>
+          <h1 className="text-h2 font-display text-center mb-1.5">
+            {copy.title}
+          </h1>
           <p className="text-caption text-ink-muted text-center">
             Track your progress through every visualised algorithm.
           </p>
         </div>
 
-        {location.state?.notice && <Alert tone="success">{location.state.notice}</Alert>}
+        {location.state?.notice && (
+          <Alert tone="success">{location.state.notice}</Alert>
+        )}
 
         <form onSubmit={submit} className="space-y-4">
+          {mode === "signup" && (
+            <Field
+              id="displayName"
+              label="Name"
+              type="text"
+              autoComplete="name"
+              value={form.displayName}
+              onChange={update("displayName")}
+              error={fields?.displayName}
+              required
+            />
+          )}
+
           <Field
             id="email"
             label="Email"
             type="email"
             autoComplete="email"
             value={form.email}
-            onChange={update('email')}
+            onChange={update("email")}
             error={fields?.email}
             required
           />
@@ -95,20 +138,24 @@ export default function Login() {
             id="password"
             label="Password"
             type="password"
-            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+            autoComplete={
+              mode === "signup" ? "new-password" : "current-password"
+            }
             value={form.password}
-            onChange={update('password')}
+            onChange={update("password")}
             error={fields?.password}
-            hint={mode === 'signup' ? 'At least 8 characters.' : undefined}
+            hint={mode === "signup" ? "At least 8 characters." : undefined}
             required
           />
 
-          {mode === 'signin' && (
+          {mode === "signin" && (
             <div className="flex justify-end -mt-1">
               <button
                 type="button"
                 onClick={() =>
-                  navigate(ROUTES.FORGOT_PASSWORD, { state: { email: form.email } })
+                  navigate(ROUTES.FORGOT_PASSWORD, {
+                    state: { email: form.email },
+                  })
                 }
                 className="text-caption text-accent hover:text-accent-hover focus-ring rounded px-1"
               >
@@ -124,11 +171,11 @@ export default function Login() {
             disabled={busy}
             className="w-full btn-primary focus-ring font-medium py-2.5 disabled:opacity-50"
           >
-            {busy ? 'Working...' : copy.cta}
+            {busy ? "Working..." : copy.cta}
           </button>
         </form>
 
-        {mode === 'signin' && (
+        {mode === "signin" && (
           <button
             type="button"
             onClick={sendCodeInstead}
@@ -142,9 +189,9 @@ export default function Login() {
         <button
           type="button"
           onClick={() => {
-            setMode(copy.switchTo)
-            setError(null)
-            setFields(null)
+            setMode(copy.switchTo);
+            setError(null);
+            setFields(null);
           }}
           className="w-full text-caption text-accent hover:text-accent-hover font-medium focus-ring rounded py-1"
         >
@@ -152,13 +199,14 @@ export default function Login() {
         </button>
 
         <p className="pt-2 text-center text-caption text-ink-faint border-t border-line">
-          <Link to={ROUTES.HOME} className="hover:text-ink focus-ring rounded px-1">
+          <Link
+            to={ROUTES.HOME}
+            className="hover:text-ink focus-ring rounded px-1"
+          >
             Back to home
           </Link>
         </p>
       </div>
     </main>
-  )
+  );
 }
-
-

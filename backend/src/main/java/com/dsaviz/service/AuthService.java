@@ -73,6 +73,7 @@ public class AuthService {
         }
 
         User user = new User();
+        user.setDisplayName(request.displayName());
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         userRepository.save(user);

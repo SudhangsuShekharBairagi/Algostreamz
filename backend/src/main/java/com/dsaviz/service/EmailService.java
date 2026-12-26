@@ -110,6 +110,28 @@ public class EmailService {
         }
     }
 
+//    private void sendThroughSmtp(String toEmail, String code, int ttlMinutes, OtpPurpose purpose) {
+//        JavaMailSender mailSender = mailSenders.getIfAvailable();
+//        if (mailSender == null) {
+//            throw new MailDeliveryException(DELIVERY_ERROR, null);
+//        }
+//        try {
+//            MimeMessage message = mailSender.createMimeMessage();
+//            MimeMessageHelper helper = new MimeMessageHelper(message, false, UTF_8);
+//            helper.setFrom(properties.getFromName() + " <" + properties.getFromEmail() + ">");
+//            helper.setTo(toEmail);
+//            helper.setSubject(subjectFor(purpose));
+//            helper.setText(plainTextBody(code, ttlMinutes, purpose), false);
+//            helper.setText(htmlBody(code, ttlMinutes, purpose), true);
+//
+//            mailSender.send(message);
+//            log.info("Sent {} OTP to {}", labelFor(purpose), mask(toEmail));
+//        } catch (MailException | jakarta.mail.MessagingException ex) {
+//            log.error("Failed to send OTP email to {}", mask(toEmail));
+//            throw new MailDeliveryException(DELIVERY_ERROR, ex);
+//        }
+//    }
+
     private void sendThroughSmtp(String toEmail, String code, int ttlMinutes, OtpPurpose purpose) {
         JavaMailSender mailSender = mailSenders.getIfAvailable();
         if (mailSender == null) {
@@ -117,12 +139,12 @@ public class EmailService {
         }
         try {
             MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, false, UTF_8);
+            // true = multipart, so plain text and HTML can both be sent
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, UTF_8);
             helper.setFrom(properties.getFromName() + " <" + properties.getFromEmail() + ">");
             helper.setTo(toEmail);
             helper.setSubject(subjectFor(purpose));
-            helper.setText(plainTextBody(code, ttlMinutes, purpose), false);
-            helper.setText(htmlBody(code, ttlMinutes, purpose), true);
+            helper.setText(plainTextBody(code, ttlMinutes, purpose), htmlBody(code, ttlMinutes, purpose));
 
             mailSender.send(message);
             log.info("Sent {} OTP to {}", labelFor(purpose), mask(toEmail));
@@ -144,11 +166,20 @@ public class EmailService {
         return EMAIL_ADDRESS.matcher(value).replaceAll("[redacted email]");
     }
 
+//    private String subjectFor(OtpPurpose purpose) {
+//        return switch (purpose) {
+//            case LOGIN -> properties.getAppName() + " login code";
+//            case EMAIL_VERIFICATION -> "Verify your " + properties.getAppName() + " email address";
+//            case PASSWORD_RESET -> "Reset your " + properties.getAppName() + " password";
+//        };
+//    }
+
     private String subjectFor(OtpPurpose purpose) {
+        String app = properties.getAppName();
         return switch (purpose) {
-            case LOGIN -> properties.getAppName() + " login code";
-            case EMAIL_VERIFICATION -> "Verify your " + properties.getAppName() + " email address";
-            case PASSWORD_RESET -> "Reset your " + properties.getAppName() + " password";
+            case LOGIN -> "Your " + app + " login verification code";
+            case EMAIL_VERIFICATION -> "Your " + app + " email verification code";
+            case PASSWORD_RESET -> "Your " + app + " password reset verification code";
         };
     }
 
@@ -196,19 +227,33 @@ public class EmailService {
     private String htmlBody(String code, int ttlMinutes, OtpPurpose purpose) {
         String app = escapeHtml(properties.getAppName());
 
+        // %1$s app, %2$s heading, %3$s code, %4$s intro, %5$d minutes
         return """
                 <!doctype html>
                 <html lang="en">
-                <body style="margin:0;padding:32px 16px;background:#f1f5f9;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
-                  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:480px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px;">
-                    <tr><td>
-                      <h1 style="margin:0 0 4px;font-size:20px;color:#0f172a;">%1$s</h1>
-                      <p style="margin:0 0 24px;font-size:14px;color:#64748b;">%2$s</p>
-                      <div style="font-size:34px;font-weight:700;letter-spacing:10px;text-align:center;color:#0f172a;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:20px 12px;">%3$s</div>
-                      <p style="margin:24px 0 0;font-size:14px;line-height:1.6;color:#475569;">%4$s
-                        This code expires in <strong>%5$d minutes</strong>.</p>
-                      <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#94a3b8;">
-                        If you did not request this code you can safely ignore this email - it will stop working on its own.</p>
+                <head>
+                  <meta charset="utf-8">
+                  <meta name="viewport" content="width=device-width, initial-scale=1">
+                </head>
+                <body style="margin:0;padding:0;background:#eef2ff;font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+                  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Your %1$s verification code is inside. It expires in %5$d minutes.</div>
+                  <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="background:#eef2ff;">
+                    <tr><td align="center" style="padding:32px 16px;">
+                      <table role="presentation" width="100%%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:16px;overflow:hidden;">
+                        <tr><td style="background:#1e1b4b;padding:20px 32px;font-size:18px;font-weight:700;color:#ffffff;">%1$s</td></tr>
+                        <tr><td style="padding:32px;">
+                          <h1 style="margin:0 0 8px;font-size:24px;color:#0f172a;">%2$s</h1>
+                          <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#475569;">%4$s</p>
+                          <table role="presentation" width="100%%" cellpadding="0" cellspacing="0">
+                            <tr><td align="center" style="background:#f5f3ff;border:2px dashed #6366f1;border-radius:12px;padding:20px 8px;">
+                              <span style="display:inline-block;font-family:Consolas,Menlo,'Courier New',monospace;font-size:36px;font-weight:700;letter-spacing:8px;color:#312e81;-webkit-user-select:all;user-select:all;">%3$s</span>
+                              <div style="margin-top:8px;font-size:13px;color:#4f46e5;">Press and hold, or double-click, the code to copy it</div>
+                            </td></tr>
+                          </table>
+                          <p style="margin:24px 0 0;font-size:14px;line-height:1.6;color:#475569;">This code expires in <strong>%5$d minutes</strong>. Never share it with anyone.</p>
+                          <p style="margin:20px 0 0;padding-top:20px;border-top:1px solid #e2e8f0;font-size:13px;line-height:1.6;color:#64748b;">If you did not request this code, you can safely ignore this email.</p>
+                        </td></tr>
+                      </table>
                     </td></tr>
                   </table>
                 </body>
